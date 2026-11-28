@@ -11,11 +11,17 @@ using FreqTables
 using ColorSchemes
 using CategoricalArrays
 using DifferentialEquations
+using ForwardDiff
+using NLsolve
+using LinearAlgebra
 
 pwd() # check and confirm you are in the directory
 dir = "C:/Users/93652672/OneDrive - University of Nebraska/Documents/GitHub/OSPrey-database/Diversity stability relationship in barn owls/"
 
 cd(dir)
+
+plots_dir = "C:/Users/93652672/OneDrive - University of Nebraska/Documents/GitHub/OSPrey-database/Diversity stability relationship in barn owls/plots/"
+isdir(plots_dir) || mkpath(plots_dir)  
 
 include("BAOW_model.jl")
 
@@ -84,7 +90,10 @@ df_meta = CSV.read("BarnOwlMeta_20.csv",DataFrame) # read in diet data
     deleteat!(df_meta, df_meta.DataSet .== 2255) # there's one dataset (#2255) that was done without individuals
     unique(df_meta.DataSet)
 
-# going to work with only the datasets that have prey per pellet data
+# =============================================================================
+###### step 3, reduce to data sets that have prey per pellet data 
+# =============================================================================
+
 # we can directly eliminate rows withoout ppp in df_meta    
 df_meta_ppp = dropmissing(df_meta,:PreyPerPellet)
 
@@ -94,6 +103,7 @@ df_meta_ppp = dropmissing(df_meta,:PreyPerPellet)
 idx_to_drop = ismissing.(df_meta.PreyPerPellet) # which dataset ids have no ppp
 datasets_to_keep = df_meta.DataSet[findall(idx_to_drop .== 0)]
 
+# set up a loop to split and push datasets out to a dataset of datasets
 df_baow_ppp = DataFrame[]
 for i = 1:length(datasets_to_keep)
     push!(df_baow_ppp,df_baow[df_baow.DataSet .== datasets_to_keep[i],:]) # keep the ones that aren't missing
@@ -107,14 +117,11 @@ end
     # Then create a new column of the underlying integer codes
     df_baow.group_idx = levelcode.(df_baow.group)
 
-# open an empty vector to hold prey number
-numb_prey = zeros(Float64, howmanystudies)
-# open an empty vector to hold prey richness
+# open an empty vector to hold non-rarefied prey richness
 numb_prey_spp = zeros(Float64, howmanystudies)
 
 # open an empty vector to hold some other information
 baow_a_store = zeros(Float64, howmanystudies)
-NE_rate = Array{Union{Float64,Missing}}(missing, howmanystudies)
 sum_R = zeros(Float64, howmanystudies)
 
 # ==========================================================================================
@@ -129,7 +136,7 @@ baow_a_all = []
 for i = 1:howmanystudies # in this loop, run through all the different diets
     println(i)
     j = df_meta_ppp.DataSet[i]
-    rare_richness = df_meta_ppp.DietRichness_rare[i]
+    #rare_richness = df_meta_ppp.DietRichness_rare[i]
     df_diet = df_baow[findall(df_baow.DataSet .== [j]),:]
 
     ################## check for the presence of prey identified only to genus
@@ -156,8 +163,8 @@ for i = 1:howmanystudies # in this loop, run through all the different diets
     ################## end of re-distribution block
 
     if sum(df_diet.CountInt) > 0
-        numb_diet = df_diet.CountInt
-        mass_diet = df_diet.LogMass
+        #numb_diet = df_diet.CountInt
+        #mass_diet = df_diet.LogMass
         order_diet = df_diet.PreyOrder
         new_x = DataFrame()
         new_x[!, :LogMass] = df_diet.LogMass
@@ -173,21 +180,13 @@ for i = 1:howmanystudies # in this loop, run through all the different diets
         # calculate frequencies of diet items
         df_diet[!, :Frequencies] = df_diet.CountInt./ sum(df_diet.CountInt)
 
-
-        # tally number of prey species and individuals
-        numb_prey[i] = sum(df_diet.CountInt)
+        # tally number of prey species
         numb_prey_spp[i] = size(df_diet,1)
 
-        # calculate the a for the diet
-        mean_ppp = mean(skipmissing(df_meta_ppp.PreyPerPellet))
+        # calculate the a for the overall diet
         sum_R[i] = sum(df_diet.Density)
         p3 = df_meta_ppp.PreyPerPellet[i]
-        if ismissing(p3)
-            baow_a = -mean_ppp / (mean_ppp * sum_R[i] * (baow_h - 1))
-        else
-            baow_a = -p3 / (p3 * sum_R[i] * (baow_h - 1))
-            baow_a_store[i] = baow_a
-        end
+        baow_a_store[i] = -p3 / (p3 * sum_R[i] * (baow_h - 1))
 
         # get the a for each prey type in the database
         baow_a_by_prey = -(p3 .* df_diet.Frequencies) ./ ((p3 .* df_diet.Frequencies) .* df_diet.Density .* (baow_h - 1))
@@ -202,7 +201,6 @@ end
 # ===================================================
 # put all the processed data into the meta DataFrame
 # ===================================================
-df_meta_ppp[!, :numb_prey] = numb_prey
 df_meta_ppp[!, :numb_prey_spp] = numb_prey_spp
 df_meta_ppp[!, :baow_a] = baow_a_store
 df_meta_ppp[!, :sum_R] = sum_R
@@ -216,132 +214,203 @@ df_meta_ppp[!, :sum_R] = sum_R
 all_solutions = Matrix{Float64}[]
 t_solution = []
 
-include("BAOW_model.jl")
+num_extant_prey = zeros(Float64, howmanystudies)
+stability_measure = zeros(Float64, howmanystudies)
+baow_eq_density = zeros(Float64, howmanystudies)
+a_average = zeros(Float64, howmanystudies)
 
-plots_dir = "C:/Users/93652672/OneDrive - University of Nebraska/Documents/GitHub/OSPrey-database/Diversity stability relationship in barn owls/plots/"
-isdir(plots_dir) || mkpath(plots_dir)  
+include("BAOW_model.jl")
 
 mean_or_prey_specific_a = 2 # mean is 1, prey-specific is 2
 
-for i = 1:10 #howmanystudies # in this loop, run through all the different diets
+struct to_pass
+    owl_mass::Float64
+    d_owl::Float64
+    GGE::Float64
+    a_owl::Vector{Float64}
+    h_owl::Float64
+    masses::Vector{Float64}
+    r_max::Vector{Float64}
+    K::Vector{Float64}
+end
+
+for i = 1:355 #howmanystudies # in this loop, run through all the different diets
     println(i)
 
     df_diet = diet_datasets[i]
-    rare_richness = Int(round(df_meta_ppp.DietRichness_rare[i], digits = 0))
-    if rare_richness > size(df_diet,1)
-        rare_richness = size(df_diet,1)
-    end
-
-    df_diet = df_diet[sample(1:nrow(df_diet), rare_richness, replace=false), :]
 
     if sum(df_diet.CountInt) > 0
 
         # tally number of prey species and individuals
-        numb_prey[i] = sum(df_diet.CountInt)
-        numb_prey_spp[i] = size(df_diet,1)
+        numb_prey_spp = size(df_diet,1)
 
             # ------------------------------------------
             # now set up and call the ODE
             # ------------------------------------------
             # data drawn from the dataset
-            # only do datasets that had prey per pellet data
 
-            u0 = zeros(Float64,13)
+            u0 = zeros(Float64,29)
             u0[1:size(df_diet,1)] = df_diet.Density
-            u0[13] = 0.56
+            u0[29] = 0.56
 
-            masses = zeros(Float64,12)
+            masses = zeros(Float64,28)
             masses[1:size(df_diet,1)] = df_diet.PreyMass 
 
-            densities = zeros(Float64,12)
+            densities = zeros(Float64,28)
             densities[1:size(df_diet,1)] = df_diet.Density
 
             r_max = 0.025 .* masses .^ -0.26 # allometry from Blueweiss 1978 Oecologia
             r_max[isinf.(r_max)] .= 0
 
-            K = 7 .* densities
+            K = 5 .* densities
             K[K .== 0] .= mean(K)
             # basic model setup
             tspan = [0 5*3650]
 
             # make owl mortality allometric
             owl_mass = 550
-            fraction_dry_mass = 0.3
-            d_owl = exp(-2.37)/365 .* (fraction_dry_mass * owl_mass) .^ -0.2 # allometric function from McCoy and Gillooly 2008 ECO LETT
+            #fraction_dry_mass = 0.3
+            #d_owl = exp(-2.37)/365 .* (fraction_dry_mass * owl_mass) .^ -0.2 # allometric function from McCoy and Gillooly 2008 ECO LETT
 
-            # using another approach
-            # average lifespan of barn owl is about four years
+            # using another approach - average lifespan of barn owl is about 4-5 years
             lifespan = 5*365
             d_owl = 1/lifespan # this value seems a little more realistic than the allometric
 
-            a_owl = zeros(Float64,12)
+            a_owl = zeros(Float64,28)
             if mean_or_prey_specific_a == 1
                 a_owl[1:size(df_diet,1)] .= df_meta_ppp.baow_a[i]
+                a_average[i] = mean(a_owl)
             elseif mean_or_prey_specific_a == 2
                 # pull out the prey specific space clearance rates
                 a_owl[1:size(df_diet,1)] = df_diet.prey_a
+                a_average[i] = mean(a_owl)
             end
-            
+
             # other owl-specific parameters
             GGE = 0.01
             h_owl = 0.02
-
-                struct to_pass
-                    owl_mass::Float64
-                    d_owl::Float64
-                    GGE::Float64
-                    a_owl::Vector{Float64}
-                    h_owl::Float64
-                    masses::Vector{Float64}
-                    r_max::Vector{Float64}
-                    K::Vector{Float64}
-                end
 
             p = to_pass(owl_mass,d_owl, GGE, a_owl, h_owl, masses, r_max, K)
 
             prob = ODEProblem(BAOW_model, u0, tspan, p)
             sol_p = solve(prob, Tsit5(); saveat=0.1)
 
+            #=
+            include("BAOW_model3.jl")
+            u0[4] = 0.56
+
+            p = to_pass(owl_mass,d_owl, GGE, a_owl[1:3], h_owl, masses[1:3], r_max[1:3], K[1:3])
+
+            prob = ODEProblem(BAOW_model3, u0[1:4], tspan, p)
+
+            sol_p = solve(prob, Tsit5(); saveat=0.1)
+
+
+            =#
             push!(all_solutions, Array(sol_p))
 
+            # ------------------------------------------
             # make and save a plot for each simulation
+            # ------------------------------------------
+
             fig = Figure(size = (700,400))
-                ax1 = Axis(fig[1,1], title = string(rare_richness," prey species"))
-                ax2 = Axis(fig[1,2], title = "Barn Owls")
+                ax1 = Axis(fig[1,1], title = string(numb_prey_spp," prey species"), xlabel = "Years")
+                ax2 = Axis(fig[1,2], title = "Barn Owls", xlabel = "Years")
                 ylims!(ax2,[0,10])
-            for q in 1:12
+            for q in 1:28
                 lines!(ax1, sol_p.t, sol_p[q,:])
             end
             #text!(ax1, 1000, 1000, text = string("Number of prey = ",rare_richness))
-            lines!(ax2, sol_p.t, sol_p[13,:], label="Owls", color=:black)
+            lines!(ax2, sol_p.t, sol_p[29,:], label="Owls", color=:black)
             # save plots 
             save(joinpath(plots_dir, "Simulation_$(i).png"),fig)
 
+            # ------------------------------------------
+            # linear stability analysis
+            # ------------------------------------------
+
+                function BAOW_out(u, p, t)
+                    du = similar(u)
+                    BAOW_model(du, u, p, t)
+                    return du
+                end
+
+                eq = nlsolve(
+                    u -> BAOW_out(u,p,0.0),
+                    sol_p.u[end])
+
+                J = ForwardDiff.jacobian(
+                    u -> BAOW_out(u, p, [0.0]),
+                    eq.zero)
+
+                stability_measure[i] = mean(real.(eigvals(J)))
+                baow_eq_density[i] = eq.zero[29]
+
+            # ------------------------------------------
+            # check the number of prey extinct
+            # ------------------------------------------
+            check_extinction = Array(sol_p)
+
+            extinction_vector = vec(any(check_extinction[1:28,:] .< 0.5, dims=2))
+            num_low = sum(extinction_vector)
+            num_extant_prey[i] = size(df_diet,1) - (num_low - (28 - size(df_diet,1)))
+
+            # ------------------------------------------
+
+            # ------------------------------------------
     end
-    t_solution = sol_p.t
+    #t_solution = sol_p.t
 end
 
-num_extant_prey = zeros(Float64, howmanystudies)
-rare_richness = zeros(Float64, howmanystudies)
+df_meta_ppp[!, :num_extant_prey] = num_extant_prey
+df_meta_ppp[!, :stability_measure] = stability_measure
+df_meta_ppp[!, :baow_eq_density] = baow_eq_density
+df_meta_ppp[!, :a_average] = a_average
 
-for i = 1:10 #howmanystudies # in this loop, run through all the different diets
-    println(i)
+# ====================================================================
+# make the stability figures
+# ====================================================================
 
-    df_diet = diet_datasets[i]
-    rare_richness[i] = Int(round(df_meta_ppp.DietRichness_rare[i], digits = 0))
+# open up a figure, set up starting versus ending species number
+f_stability = Figure()
 
-    check_extinction = all_solutions[i]
-    num_low = sum(vec(any(check_extinction[1:12,:] .< 0.5, dims=2)))
-    num_extant_prey[i] = rare_richness[i] - (num_low - (12 - rare_richness[i])) 
+    ax_extant = Axis(f_stability[1, 1], xlabel = "Number of prey speces", ylabel = "Average eigenvalue")
+    scatter!(ax_extant, df_meta_ppp.numb_prey_spp, df_meta_ppp.stability_measure, color = :black, alpha=0.8)
+    #lines!(ax_prey_loss, [0,10], [0,10], color = :blue)
+
+    ax_scr = Axis(f_stability[1, 2], xlabel = "Average scr (a)", ylabel = "Average eigenvalue")
+    scatter!(ax_scr, df_meta_ppp.a_average, df_meta_ppp.stability_measure, color = :black, alpha=0.8)
+
+    ax_baow_eq = Axis(f_stability[2, 1], xlabel = "Number of prey speces", ylabel = "BAOW eq density")
+    scatter!(ax_baow_eq, df_meta_ppp.numb_prey_spp, df_meta_ppp.baow_eq_density, color = :black, alpha=0.8)
+
+    ax_baow_scr = Axis(f_stability[2, 2], xlabel = "Average scr (a)", ylabel = "BAOW eq density")
+    scatter!(ax_baow_scr, df_meta_ppp.a_average, df_meta_ppp.baow_eq_density, color = :black, alpha=0.8)
+
+    ax_loss = Axis(f_stability[1, 3], xlabel = "Ending richness", ylabel = "Maximum eigenvalue")
+    scatter!(ax_loss, df_meta_ppp.num_extant_prey, df_meta_ppp.stability_measure, color = :black, alpha=0.8)
+
+    ax_eq = Axis(f_stability[1, 4], xlabel = "BAOW eq density", ylabel = "Maximum eigenvalue")
+    scatter!(ax_eq, df_meta_ppp.baow_eq_density, df_meta_ppp.stability_measure, color = :black, alpha=0.8)
+
+    ax_prey_loss = Axis(f_stability[2, 3], xlabel = "Starting richness", ylabel = "Ending richness")
+    scatter!(ax_prey_loss, df_meta_ppp.numb_prey_spp, df_meta_ppp.num_extant_prey, color = :black, alpha=0.8)
+    lines!(ax_prey_loss, [0,10], [0,10], color = :blue)
 
 
-end
+    save("BarnOwlStability.png",f_stability)
 
 
 
 
+    density_model1 = lm(@formula(stability_measure ~ baow_a * numb_prey_spp), df_meta_ppp)
+    density_model1 = lm(@formula(baow_a ~ numb_prey_spp), df_meta_ppp)
 
 
+    density_model1 = lm(@formula(baow_eq_density ~ baow_a * numb_prey_spp), df_meta_ppp)
+
+
+findall(df_meta_ppp.baow_eq_density .== 0.0)
 ##################################
 
 WhichDataSet =1
@@ -378,15 +447,6 @@ CSV.write("BarnOwlProcessed_20.csv", df_meta2)
 
 # reload it if you are just doing StatsBase
 df_meta2 = CSV.read("BarnOwlProcessed_20.csv",DataFrame) # read in density data
-
-# ====================================================================
-# ====================================================================
-
-# open up a figure, set up starting versus ending species number
-f_prey_loss = Figure()
-    ax_prey_loss = Axis(f_prey_loss[1, 1], xlabel = "Starting richness", ylabel = "Ending richness")
-    scatter!(rare_richness, num_extant_prey, color = :black, alpha=0.8)
-    lines!(ax_prey_loss, [0,10], [0,10], color = :blue)
 
 
 # ====================================================================
@@ -613,3 +673,10 @@ model_3 = fit(MixedModel, @formula(dens_slopes ~ numb_prey_spp * RERichness * Ra
 
 # test NE intake separately because this reduces the sample size to 330
 model_NE_intake = fit(MixedModel, @formula(dens_slopes ~ NE_intake + (1|ecozone)), df_meta_subset)
+
+    #rare_richness = Int(round(df_meta_ppp.DietRichness_rare[i], digits = 0))
+    #if rare_richness > size(df_diet,1)
+    #    rare_richness = size(df_diet,1)
+    #end
+
+    #df_diet = df_diet[sample(1:nrow(df_diet), rare_richness, replace=false), :]
