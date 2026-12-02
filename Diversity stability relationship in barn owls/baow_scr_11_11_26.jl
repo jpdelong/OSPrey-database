@@ -215,7 +215,8 @@ all_solutions = Matrix{Float64}[]
 t_solution = []
 
 num_extant_prey = zeros(Float64, howmanystudies)
-stability_measure = zeros(Float64, howmanystudies)
+average_eig = zeros(Float64, howmanystudies)
+maximum_eig = zeros(Float64, howmanystudies)
 baow_eq_density = zeros(Float64, howmanystudies)
 a_average = zeros(Float64, howmanystudies)
 
@@ -277,13 +278,14 @@ for i = 1:355 #howmanystudies # in this loop, run through all the different diet
             d_owl = 1/lifespan # this value seems a little more realistic than the allometric
 
             a_owl = zeros(Float64,28)
+            # pull out the prey specific space clearance rates
+            a_owl[1:size(df_diet,1)] = df_diet.prey_a
+            # grab the average for the non-zero values
+            a_average[i] = mean(a_owl[1:size(df_diet,1)])
+
+            # in the case of using the mean, replace everything with the mean
             if mean_or_prey_specific_a == 1
-                a_owl[1:size(df_diet,1)] .= df_meta_ppp.baow_a[i]
-                a_average[i] = mean(a_owl)
-            elseif mean_or_prey_specific_a == 2
-                # pull out the prey specific space clearance rates
-                a_owl[1:size(df_diet,1)] = df_diet.prey_a
-                a_average[i] = mean(a_owl)
+                a_owl[1:size(df_diet,1)] .= a_average[i]
             end
 
             # other owl-specific parameters
@@ -343,7 +345,8 @@ for i = 1:355 #howmanystudies # in this loop, run through all the different diet
                     u -> BAOW_out(u, p, [0.0]),
                     eq.zero)
 
-                stability_measure[i] = mean(real.(eigvals(J)))
+                average_eig[i] = mean(real.(eigvals(J)))
+                maximum_eig[i] = maximum(real.(eigvals(J)))
                 baow_eq_density[i] = eq.zero[29]
 
             # ------------------------------------------
@@ -363,7 +366,8 @@ for i = 1:355 #howmanystudies # in this loop, run through all the different diet
 end
 
 df_meta_ppp[!, :num_extant_prey] = num_extant_prey
-df_meta_ppp[!, :stability_measure] = stability_measure
+df_meta_ppp[!, :average_eig] = average_eig
+df_meta_ppp[!, :maximum_eig] = maximum_eig
 df_meta_ppp[!, :baow_eq_density] = baow_eq_density
 df_meta_ppp[!, :a_average] = a_average
 
@@ -375,17 +379,20 @@ df_meta_ppp[!, :a_average] = a_average
 f_stability = Figure()
 
     ax_extant = Axis(f_stability[1, 1], xlabel = "Number of prey speces", ylabel = "Average eigenvalue")
-    scatter!(ax_extant, df_meta_ppp.numb_prey_spp, df_meta_ppp.stability_measure, color = :black, alpha=0.8)
+    scatter!(ax_extant, df_meta_ppp.numb_prey_spp, df_meta_ppp.average_eig, color = :blue, alpha=0.8)
+        scatter!(ax_extant, df_meta_ppp.numb_prey_spp, df_meta_ppp.maximum_eig, color = :purple, marker = :utriangle, alpha=0.6)
     #lines!(ax_prey_loss, [0,10], [0,10], color = :blue)
 
     ax_scr = Axis(f_stability[1, 2], xlabel = "Average scr (a)", ylabel = "Average eigenvalue")
-    scatter!(ax_scr, df_meta_ppp.a_average, df_meta_ppp.stability_measure, color = :black, alpha=0.8)
+    scatter!(ax_scr, df_meta_ppp.a_average, df_meta_ppp.average_eig, color = :blue, alpha=0.6)
+        scatter!(ax_scr, df_meta_ppp.a_average, df_meta_ppp.maximum_eig, color = :purple, marker = :utriangle, alpha=0.6)
+
 
     ax_baow_eq = Axis(f_stability[2, 1], xlabel = "Number of prey speces", ylabel = "BAOW eq density")
-    scatter!(ax_baow_eq, df_meta_ppp.numb_prey_spp, df_meta_ppp.baow_eq_density, color = :black, alpha=0.8)
+    scatter!(ax_baow_eq, df_meta_ppp.numb_prey_spp, df_meta_ppp.baow_eq_density, color = :blue, alpha=0.8)
 
     ax_baow_scr = Axis(f_stability[2, 2], xlabel = "Average scr (a)", ylabel = "BAOW eq density")
-    scatter!(ax_baow_scr, df_meta_ppp.a_average, df_meta_ppp.baow_eq_density, color = :black, alpha=0.8)
+    scatter!(ax_baow_scr, df_meta_ppp.a_average, df_meta_ppp.baow_eq_density, color = :blue, alpha=0.8)
 
     ax_loss = Axis(f_stability[1, 3], xlabel = "Ending richness", ylabel = "Maximum eigenvalue")
     scatter!(ax_loss, df_meta_ppp.num_extant_prey, df_meta_ppp.stability_measure, color = :black, alpha=0.8)
