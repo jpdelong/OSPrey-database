@@ -479,8 +479,8 @@ f_stability = Figure()
 
     ax_scr = Axis(f_stability[1, 2])
         ylims!(ax_scr,[-0.8,0.1])
-    scatter!(ax_scr, df_meta_ppp.a_average, df_meta_ppp.average_eig_ra, color = colorgrad[2], alpha=0.5)
-    scatter!(ax_scr, df_meta_ppp.a_average, df_meta_ppp.average_eig_aa, color = colorgrad[7], alpha=0.5)
+    scatter!(ax_scr, log.(df_meta_ppp.a_average), df_meta_ppp.average_eig_ra, color = colorgrad[2], alpha=0.5)
+    scatter!(ax_scr, log.(df_meta_ppp.a_average), df_meta_ppp.average_eig_aa, color = colorgrad[7], alpha=0.5)
 
     ax_empirical_fitted = Axis(f_stability[1, 3])
         ylims!(ax_empirical_fitted,[-0.8,0.1])
@@ -491,9 +491,9 @@ f_stability = Figure()
     scatter!(ax_baow_eq, df_meta_ppp.numb_prey_spp, df_meta_ppp.baow_eq_density_ra, color = colorgrad[2], alpha=0.8)
     scatter!(ax_baow_eq, df_meta_ppp.numb_prey_spp, df_meta_ppp.baow_eq_density_aa, color = colorgrad[7], alpha=0.8)
 
-    ax_baow_scr = Axis(f_stability[2, 2], xlabel = "Average scr (a)")
-    scatter!(ax_baow_scr, df_meta_ppp.a_average, df_meta_ppp.baow_eq_density_ra, color = colorgrad[2], alpha=0.8)
-    scatter!(ax_baow_scr, df_meta_ppp.a_average, df_meta_ppp.baow_eq_density_aa, color = colorgrad[7], alpha=0.8)
+    ax_baow_scr = Axis(f_stability[2, 2], xlabel = "ln average scr (a)")
+    scatter!(ax_baow_scr, log.(df_meta_ppp.a_average), df_meta_ppp.baow_eq_density_ra, color = colorgrad[2], alpha=0.8)
+    scatter!(ax_baow_scr, log.(df_meta_ppp.a_average), df_meta_ppp.baow_eq_density_aa, color = colorgrad[7], alpha=0.8)
 
     ax_baow_eig = Axis(f_stability[2, 3], xlabel = "ln fitted skewness")
     scatter!(ax_baow_eig, log.(df_meta_ppp.fitted_skew), df_meta_ppp.baow_eq_density_ra, color = colorgrad[2], alpha=0.5)
