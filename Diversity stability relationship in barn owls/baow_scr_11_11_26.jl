@@ -98,7 +98,11 @@ df_meta = CSV.read("BarnOwlMeta_20.csv",DataFrame) # read in diet data
 # we can directly eliminate rows withoout ppp in df_meta    
 df_meta_ppp = dropmissing(df_meta,:PreyPerPellet)
 
-    howmanystudies = length(unique(df_meta_ppp.DataSet))
+unique(df_meta_ppp.RaptorScientificName)
+minimum(df_meta_ppp.DietRichness_rare)
+maximum(df_meta_ppp.DietRichness_rare)
+
+howmanystudies = length(unique(df_meta_ppp.DataSet))
 
 # in df_baow, we have to identify the datasets by id to drop them
 idx_to_drop = ismissing.(df_meta.PreyPerPellet) # which dataset ids have no ppp
