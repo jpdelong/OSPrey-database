@@ -12,6 +12,7 @@ using Tables
 using Statistics
 using Plots
 using FreqTables
+using StatsBase
 
 df_diets = CSV.read("RaptorDiets_V3.csv",DataFrame) # read in diet data
 # drop any rows with missing count data
@@ -19,9 +20,6 @@ df_diets = dropmissing(df_diets,:Count)
     df_diets.Count = replace(df_diets.Count, "NA"=>missing) # switch NAs to missing
     # switch the string numbers to Int
     df_diets[!,:CountInt] = passmissing(parse).([Int64],df_diets[!,:Count])
-
-    # creat an empty vector to pass in the rarefied frequencies
-    Freqs_rare_list = zeros(Float64, length_of_diet_df) 
 
 # drop any rows with count data as NA
 #df_diets = df_diets[findall(df_diets.CountNumber .!= "NA"),:] # drop everything that is rows with just NA
@@ -42,6 +40,9 @@ num_studies = maximum(data_sets)
 
 # what is the size of the diets database
 length_of_diet_df = size(df_diets,1)
+
+# creat an empty vector to pass in the rarefied frequencies
+Freqs_rare_list = zeros(Float64, length_of_diet_df)
 
 df_meta = CSV.read("RaptorDiets_Metadata_V3.csv",DataFrame) # read in study overview data
     df_meta = dropmissing(df_meta,:DataSet)
@@ -121,6 +122,7 @@ ShannEnt = zeros(Float64, num_studies)
 DietRichness = zeros(Float64, num_studies)
 ShannEnt_rare = zeros(Float64, num_studies)
 DietRichness_rare = zeros(Float64, num_studies)
+DietRichness_rare_full = zeros(Float64, num_studies)
 
 LocalRichness = zeros(Float64, num_studies)
 RERichness = zeros(Float64, num_studies)
@@ -132,6 +134,7 @@ RaptorRichness = zeros(Float64, num_studies)
 
 for i = 1:num_studies
     println(i)
+    prey_class = df_diets.PreyClass[findall(df_diets.DataSet .== i)] # pull out diet count data 
     counts_to_use = df_diets.CountInt[findall(df_diets.DataSet .== i)] # pull out diet count data 
     freqs_to_use = counts_to_use ./ sum(counts_to_use) # turn counts into frequencies
 
@@ -189,6 +192,9 @@ for i = 1:num_studies
             # add it to the empty vector
             Freqs_rare_list[findall(df_diets.DataSet .== i)] = df.count ./ sum(df.count)
 
+            # diet richness as list of non-zero freqs post rarefaction
+            DietRichness_rare_full[i] = sum(df.count .!== 0)
+
             # broadcasting not working for log, so use a loop to extract freqs and calculate entropy for each replicate sample
             ShannEnt_rare_reps = zeros(Float64,rarefy_reps)
                 for k = 1:rarefy_reps
@@ -226,6 +232,7 @@ end
 df_baow_overview = select(df_meta,:DataSet,:RaptorScientificName,:Continent,:Num_obs,:PreyPerPellet,:ecozone)
 df_baow_overview[!, :ShannEnt_rare] .= ShannEnt_rare
 df_baow_overview[!, :DietRichness_rare] .= DietRichness_rare
+df_baow_overview[!, :DietRichness_rare_full] .= DietRichness_rare_full
 df_baow_overview[!, :LocalRichness] .= LocalRichness
 df_baow_overview[!, :RERichness] .= RERichness
 df_baow_overview[!, :RaptorRichness] .= RaptorRichness

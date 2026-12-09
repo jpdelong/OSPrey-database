@@ -81,6 +81,9 @@ df_baow = CSV.read("BarnOwlDiets_20.csv",DataFrame) # read in diet data
     # drop everything but mammals
         df_baow = df_baow[occursin.("Mammalia", df_baow.PreyClass), :] # reduce the data set to only mammal prey
 
+    # drop rows with 0 as the rarefied frequency
+        df_baow = df_baow[findall(df_baow.Freqs_rare .!= 0),:] # drop rows with 0 body mass
+
     # drop rows with 0 body mass ======= NEED TO COME BACK AND FIND THESE MASSES
         df_baow = df_baow[findall(df_baow.PreyMass .!= 0),:] # drop rows with 0 body mass
 
@@ -99,8 +102,6 @@ df_meta = CSV.read("BarnOwlMeta_20.csv",DataFrame) # read in diet data
 df_meta_ppp = dropmissing(df_meta,:PreyPerPellet)
 
 unique(df_meta_ppp.RaptorScientificName)
-minimum(df_meta_ppp.DietRichness_rare)
-maximum(df_meta_ppp.DietRichness_rare)
 
 howmanystudies = length(unique(df_meta_ppp.DataSet))
 
@@ -219,18 +220,21 @@ df_meta_ppp[!, :numb_prey_spp] = numb_prey_spp
 all_solutions = Matrix{Float64}[]
 t_solution = []
 
+numb_prey_spp = zeros(Float64, howmanystudies)
 num_extant_prey = zeros(Float64, howmanystudies)
 average_eig = zeros(Float64, howmanystudies)
 maximum_eig = zeros(Float64, howmanystudies)
 baow_eq_density = zeros(Float64, howmanystudies)
 a_average = zeros(Float64, howmanystudies)
+a_median = zeros(Float64, howmanystudies)
 fitted_skew = zeros(Float64, howmanystudies)
 empirical_skew = zeros(Float64, howmanystudies)
 baow_eig = zeros(Float64, howmanystudies)
+sol_retcode = zeros(Int64, howmanystudies)
 
 include("BAOW_model.jl")
 
-mean_or_prey_specific_a = 2 # mean is 1, prey-specific is 2
+mean_or_prey_specific_a = 1 # mean is 1, prey-specific is 2
 
 struct to_pass
     owl_mass::Float64
@@ -250,10 +254,10 @@ for i = 1:355 #howmanystudies
 
     df_diet = diet_datasets[i]
 
-    if sum(df_diet.CountInt) > 0
+    #if sum(df_diet.CountInt) > 0
 
         # grab number of prey species
-        numb_prey_spp = size(df_diet,1)
+        numb_prey_spp[i] = size(df_diet,1)
 
             # ------------------------------------------
             # now set up and call the ODE
@@ -270,11 +274,12 @@ for i = 1:355 #howmanystudies
             densities = zeros(Float64,28)
             densities[1:size(df_diet,1)] = df_diet.Density
 
-            r_max = 0.025 .* masses .^ -0.26 # allometry from Blueweiss 1978 Oecologia
-            r_max[isinf.(r_max)] .= 0
-
             K = 5 .* densities
             K[K .== 0] .= mean(K) # gotta add K's to empty species to not divide by 0
+
+            r_max = 0.025 .* masses .^ -0.26 # allometry from Blueweiss 1978 Oecologia
+            r_max[isinf.(r_max)] .= 0
+            
             tspan = [0 5*3650]
 
             # make owl mortality allometric
@@ -290,11 +295,12 @@ for i = 1:355 #howmanystudies
             # pull out the prey specific space clearance rates
             a_owl[1:size(df_diet,1)] = df_diet.prey_a
             # grab the average for the non-zero values
-            a_average[i] = median(a_owl[1:size(df_diet,1)])
+            a_average[i] = mean(a_owl[1:size(df_diet,1)])
+            a_median[i] = median(a_owl[1:size(df_diet,1)])
 
             # in the case of using the mean, replace everything with the mean
             if mean_or_prey_specific_a == 1
-                a_owl[1:size(df_diet,1)] .= a_average[i]
+                a_owl[1:size(df_diet,1)] .= a_median[i]
             end
 
             # other owl-specific parameters
@@ -307,6 +313,11 @@ for i = 1:355 #howmanystudies
             prob = ODEProblem(BAOW_model, u0, tspan, p)
             sol_p = solve(prob, RadauIIA3(); saveat=0.1)
 
+            if sol_p.retcode == 7
+                sol_p = solve(prob, RadauIIA9(); saveat=0.1)
+            end
+
+            sol_retcode[i] = sol_p.retcode == 7
             #DefaultODEAlgorithm
             #Rosenbrock23
             #
@@ -374,16 +385,15 @@ for i = 1:355 #howmanystudies
             # estimate the skewness of the scr's
             
             # first try fitting a lognormal, which only works if spp > 1
-            if numb_prey_spp > 1
+            if numb_prey_spp[i] > 1
                 d = fit(LogNormal,df_diet.prey_a)
                 μ, σ = params(d)
                 fitted_skew[i] = (exp(σ^2)+2)*sqrt(exp(σ^2-1))
             end
             # then just do an empirical estimate
-            a_median = median(a_owl[1:size(df_diet,1)])
-            empirical_skew[i] = a_average[i] - a_median 
+            empirical_skew[i] = a_average[i] - a_median[i]
             # ------------------------------------------
-    end
+    #end
     #t_solution = sol_p.t
 end
 
@@ -402,15 +412,17 @@ end
 # add some other things to the data set
     #df_meta_ppp[!, :num_extant_prey] = num_extant_prey
     df_meta_ppp[!, :a_average] = a_average
+    df_meta_ppp[!, :a_median] = a_median
     df_meta_ppp[!, :fitted_skew] = fitted_skew
     df_meta_ppp[!, :empirical_skew] = empirical_skew
+    df_meta_ppp[!, :numb_prey_spp] = numb_prey_spp
 
+    minimum(df_meta_ppp.DietRichness_rare)
+maximum(df_meta_ppp.DietRichness_rare)
 
 # ====================================================================
 # Figure 1 - space clearance rates
 # ====================================================================
-
-f_scr = Figure()
 
 # plot the a's against the FoRAGE allometry
 df_FoRAGE = CSV.read("FoRAGE_db_V5_Dec_20_2024_sources_and_meta.csv",DataFrame) # read in density data
@@ -418,6 +430,8 @@ df_FoRAGE = CSV.read("FoRAGE_db_V5_Dec_20_2024_sources_and_meta.csv",DataFrame) 
     FoRAGE_a = df_FoRAGE.Fitted_a
 
     baow_observed_a = select(df_meta_ppp,:a_average) # pull the a's from df_meta
+
+f_scr = Figure()
 
     ax_a = Axis(f_scr[1, 1], xlabel = "Predator body mass (mg)", ylabel = "scr (m^2 per pred per day)", yscale = log10, xscale = log10)
     a1 = scatter!(ax_a,PredMass, FoRAGE_a, color = colorgrad[7], alpha=0.4)
@@ -430,10 +444,10 @@ df_FoRAGE = CSV.read("FoRAGE_db_V5_Dec_20_2024_sources_and_meta.csv",DataFrame) 
 
     # plot skewness-scr
     ax_skew_a = Axis(f_scr[1, 3], xlabel = "Average scr (a)", ylabel = "ln fitted skewness")
-    scatter!(ax_skew_a, df_meta_drop.a_average, log.(df_meta_drop.fitted_skew), color = colorgrad[7], alpha=0.5)
+    scatter!(ax_skew_a, df_meta_ppp.a_average, log.(df_meta_ppp.fitted_skew), color = colorgrad[7], alpha=0.5)
 
-    #ax_skew_spp = Axis(f_skew[1, 1], xlabel = "Number of prey speces", ylabel = "ln fitted skewness")
-    #scatter!(ax_skew_spp, df_meta_drop.a_average, log.(df_meta_drop.fitted_skew), color = :black, alpha=0.5)
+    ax_skew_a2 = Axis(f_scr[1, 4], xlabel = "Average scr (a)", ylabel = "Empirical skewness")
+    scatter!(ax_skew_a2, df_meta_ppp.a_average, df_meta_ppp.empirical_skew, color = colorgrad[7], alpha=0.5)
 
     save("Figure1_scr.png",f_scr)
 
@@ -502,6 +516,17 @@ f_stability = Figure()
     ax_baow_eig = Axis(f_stability[2, 3], xlabel = "ln fitted skewness")
     scatter!(ax_baow_eig, log.(df_meta_ppp.fitted_skew), df_meta_ppp.baow_eq_density_ra, color = colorgrad[2], alpha=0.5)
     scatter!(ax_baow_eig, log.(df_meta_ppp.fitted_skew), df_meta_ppp.baow_eq_density_aa, color = colorgrad[7], alpha=0.5)
+
+#=
+    ax_empirical_fitted2 = Axis(f_stability[1, 4])
+        ylims!(ax_empirical_fitted2,[-0.8,0.1])
+    scatter!(ax_empirical_fitted2, df_meta_ppp.empirical_skew, df_meta_ppp.average_eig_ra, color = colorgrad[2], alpha=0.5)
+    scatter!(ax_empirical_fitted2, df_meta_ppp.empirical_skew, df_meta_ppp.average_eig_aa, color = colorgrad[7], alpha=0.5)
+
+    ax_baow_eig2 = Axis(f_stability[2, 4], xlabel = "Empirical skewness")
+    scatter!(ax_baow_eig2, df_meta_ppp.empirical_skew, df_meta_ppp.baow_eq_density_ra, color = colorgrad[2], alpha=0.5)
+    scatter!(ax_baow_eig2, df_meta_ppp.empirical_skew, df_meta_ppp.baow_eq_density_aa, color = colorgrad[7], alpha=0.5)
+=#
 
     save("Figure3_stability.png",f_stability)
 
