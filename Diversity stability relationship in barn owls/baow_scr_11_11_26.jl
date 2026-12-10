@@ -30,6 +30,9 @@ include("BAOW_model.jl")
 # to activate the environment, in the pkg repl (]), type activate BarnOwlGlobalDiet
 
 colorgrad = cgrad(:roma, 10, categorical = true, scale = :exp)
+colorgrad = cgrad(:bukavu, 10, categorical = true, scale = :exp)
+colorgrad = cgrad(:glasgow, 10, categorical = true, scale = :exp)
+colorgrad = cgrad(:managua, 10, categorical = true, scale = :exp)
 
 # =============================================================================
 ############# step 1, determine the body mass - density scaling relationship
@@ -234,7 +237,7 @@ sol_retcode = zeros(Int64, howmanystudies)
 
 include("BAOW_model.jl")
 
-mean_or_prey_specific_a = 2 # mean is 1, prey-specific is 2
+mean_or_prey_specific_a = 3 # mean is 1, prey-specific is 2, randomly shuffled a's is 3
 
 struct to_pass
     owl_mass::Float64
@@ -301,7 +304,11 @@ for i = 1:355 #howmanystudies
             # in the case of using the mean, replace everything with the mean
             if mean_or_prey_specific_a == 1
                 a_owl[1:size(df_diet,1)] .= a_median[i]
+            elseif mean_or_prey_specific_a == 3
+                a_owl[1:size(df_diet,1)] = shuffle(df_diet.prey_a)
             end
+
+            using Random
 
             # other owl-specific parameters
             GGE = 0.01
@@ -407,6 +414,11 @@ end
         df_meta_ppp[!, :maximum_eig_ra] = maximum_eig
         df_meta_ppp[!, :baow_eq_density_ra] = baow_eq_density
         df_meta_ppp[!, :baow_eig_ra] = baow_eig
+    elseif mean_or_prey_specific_a ==3
+        df_meta_ppp[!, :average_eig_sh] = average_eig
+        df_meta_ppp[!, :maximum_eig_sh] = maximum_eig
+        df_meta_ppp[!, :baow_eq_density_sh] = baow_eq_density
+        df_meta_ppp[!, :baow_eig_sh] = baow_eig
     end
 
 # add some other things to the data set
@@ -488,48 +500,92 @@ sol_high = all_solutions[2]
 # Figure 3 - stability
 # ====================================================================
 
+
+color_ra = colorgrad[8]
+color_aa = colorgrad[4]
+color_sh = colorgrad[2]
+
+begin
+
 f_stability = Figure()
 
+    # panel 1, prey species richness vs stability
     ax_extant = Axis(f_stability[1, 1], ylabel = "Average eigenvalue")
         ylims!(ax_extant,[-0.8,0.1])
-    scatter!(ax_extant, df_meta_ppp.numb_prey_spp, df_meta_ppp.average_eig_ra, color = colorgrad[2], alpha=0.5)
-    scatter!(ax_extant, df_meta_ppp.numb_prey_spp, df_meta_ppp.average_eig_aa, color = colorgrad[7], alpha=0.5)
+    b1 = scatter!(ax_extant, df_meta_ppp.numb_prey_spp, df_meta_ppp.average_eig_aa, color = color_aa, alpha=0.8)
+    b2 = scatter!(ax_extant, df_meta_ppp.numb_prey_spp, df_meta_ppp.average_eig_sh, color = color_sh, alpha=0.8)
+    b3 = scatter!(ax_extant, df_meta_ppp.numb_prey_spp, df_meta_ppp.average_eig_ra, color = color_ra, alpha=0.8)
+    axislegend(ax_extant, [b3, b2, b1], ["Real", "Shuffled", "Averaged"], position = :lb)
 
+    # panel 2, average scr vs stability
     ax_scr = Axis(f_stability[1, 2])
         ylims!(ax_scr,[-0.8,0.1])
-    scatter!(ax_scr, log.(df_meta_ppp.a_average), df_meta_ppp.average_eig_ra, color = colorgrad[2], alpha=0.5)
-    scatter!(ax_scr, log.(df_meta_ppp.a_average), df_meta_ppp.average_eig_aa, color = colorgrad[7], alpha=0.5)
+    scatter!(ax_scr, df_meta_ppp.a_average, df_meta_ppp.average_eig_aa, color = color_aa, alpha=0.8)
+    scatter!(ax_scr, df_meta_ppp.a_average, df_meta_ppp.average_eig_sh, color = color_sh, alpha=0.8)
+    scatter!(ax_scr, df_meta_ppp.a_average, df_meta_ppp.average_eig_ra, color = color_ra, alpha=0.8)
 
+    # panel 3, skewness vs stability
     ax_empirical_fitted2 = Axis(f_stability[1, 3])
         ylims!(ax_empirical_fitted2,[-0.8,0.1])
-    scatter!(ax_empirical_fitted2, df_meta_ppp.empirical_skew, df_meta_ppp.average_eig_ra, color = colorgrad[2], alpha=0.5)
-    scatter!(ax_empirical_fitted2, df_meta_ppp.empirical_skew, df_meta_ppp.average_eig_aa, color = colorgrad[7], alpha=0.5)
+    scatter!(ax_empirical_fitted2, df_meta_ppp.empirical_skew, df_meta_ppp.average_eig_aa, color = color_aa, alpha=0.8)
+    scatter!(ax_empirical_fitted2, df_meta_ppp.empirical_skew, df_meta_ppp.average_eig_sh, color = color_sh, alpha=0.8)
+    scatter!(ax_empirical_fitted2, df_meta_ppp.empirical_skew, df_meta_ppp.average_eig_ra, color = color_ra, alpha=0.8)
 
+    # panel 4, prey species richness vs baow eq density
     ax_baow_eq = Axis(f_stability[2, 1], xlabel = "Number of prey speces", ylabel = "BAOW eq density")
-    scatter!(ax_baow_eq, df_meta_ppp.numb_prey_spp, df_meta_ppp.baow_eq_density_ra, color = colorgrad[2], alpha=0.8)
-    scatter!(ax_baow_eq, df_meta_ppp.numb_prey_spp, df_meta_ppp.baow_eq_density_aa, color = colorgrad[7], alpha=0.8)
+    scatter!(ax_baow_eq, df_meta_ppp.numb_prey_spp, df_meta_ppp.baow_eq_density_aa, color = color_aa, alpha=0.8)
+    scatter!(ax_baow_eq, df_meta_ppp.numb_prey_spp, df_meta_ppp.baow_eq_density_sh, color = color_sh, alpha=0.8)
+    scatter!(ax_baow_eq, df_meta_ppp.numb_prey_spp, df_meta_ppp.baow_eq_density_ra, color = color_ra, alpha=0.8)
 
-    ax_baow_scr = Axis(f_stability[2, 2], xlabel = "ln average scr (a)")
-    scatter!(ax_baow_scr, log.(df_meta_ppp.a_average), df_meta_ppp.baow_eq_density_ra, color = colorgrad[2], alpha=0.8)
-    scatter!(ax_baow_scr, log.(df_meta_ppp.a_average), df_meta_ppp.baow_eq_density_aa, color = colorgrad[7], alpha=0.8)
+    # panel 5, average scr richness vs baow eq density 
+    ax_baow_scr = Axis(f_stability[2, 2], xlabel = "Average scr (a)")
+    scatter!(ax_baow_scr, df_meta_ppp.a_average, df_meta_ppp.baow_eq_density_aa, color = color_aa, alpha=0.8)
+    scatter!(ax_baow_scr, df_meta_ppp.a_average, df_meta_ppp.baow_eq_density_sh, color = color_sh, alpha=0.8)
+    scatter!(ax_baow_scr, df_meta_ppp.a_average, df_meta_ppp.baow_eq_density_ra, color = color_ra, alpha=0.8)
 
-    ax_baow_eig2 = Axis(f_stability[2, 3], xlabel = "Empirical skewness")
-    scatter!(ax_baow_eig2, df_meta_ppp.empirical_skew, df_meta_ppp.baow_eq_density_ra, color = colorgrad[2], alpha=0.5)
-    scatter!(ax_baow_eig2, df_meta_ppp.empirical_skew, df_meta_ppp.baow_eq_density_aa, color = colorgrad[7], alpha=0.5)
+    # panel 6, skewness vs baow eq density
+    ax_baow_eig2 = Axis(f_stability[2, 3], xlabel = "Skewness")
+    scatter!(ax_baow_eig2, df_meta_ppp.empirical_skew, df_meta_ppp.baow_eq_density_sh, color = color_sh, alpha=0.8)
+    scatter!(ax_baow_eig2, df_meta_ppp.empirical_skew, df_meta_ppp.baow_eq_density_aa, color = color_aa, alpha=0.8)
+    scatter!(ax_baow_eig2, df_meta_ppp.empirical_skew, df_meta_ppp.baow_eq_density_ra, color = color_ra, alpha=0.8)
 
-#=    ax_baow_eig = Axis(f_stability[2, 3], xlabel = "ln fitted skewness")
-    scatter!(ax_baow_eig, log.(df_meta_ppp.fitted_skew), df_meta_ppp.baow_eq_density_ra, color = colorgrad[2], alpha=0.5)
-    scatter!(ax_baow_eig, log.(df_meta_ppp.fitted_skew), df_meta_ppp.baow_eq_density_aa, color = colorgrad[7], alpha=0.5)
+f_stability
 
-    ax_empirical_fitted = Axis(f_stability[1, 3])
-        ylims!(ax_empirical_fitted,[-0.8,0.1])
-    scatter!(ax_empirical_fitted, log.(df_meta_ppp.fitted_skew), df_meta_ppp.average_eig_ra, color = colorgrad[2], alpha=0.5)
-    scatter!(ax_empirical_fitted, log.(df_meta_ppp.fitted_skew), df_meta_ppp.average_eig_aa, color = colorgrad[7], alpha=0.5)
+end
+save("Figure3_stability.png",f_stability)
+
+    density_model1 = lm(@formula(average_eig_ra ~ numb_prey_spp), df_meta_ppp)
+    density_model1 = lm(@formula(average_eig_sh ~ numb_prey_spp), df_meta_ppp)
+    density_model1 = lm(@formula(average_eig_aa ~ numb_prey_spp), df_meta_ppp)
+
+    density_model1 = lm(@formula(average_eig_ra ~ a_average), df_meta_ppp)
+    density_model1 = lm(@formula(average_eig_sh ~ a_average), df_meta_ppp)
+    density_model1 = lm(@formula(average_eig_aa ~ a_average), df_meta_ppp)
+
+    density_model1 = lm(@formula(average_eig_ra ~ empirical_skew), df_meta_ppp)
+    density_model1 = lm(@formula(average_eig_sh ~ empirical_skew), df_meta_ppp)
+    density_model1 = lm(@formula(average_eig_aa ~ empirical_skew), df_meta_ppp)
+
+
+    density_model1 = lm(@formula(average_eig_aa ~ empirical_skew), df_meta_ppp)
+
+    using HypothesisTests
+    EqualVarianceTTest(df_meta_ppp.average_eig_ra, df_meta_ppp.average_eig_sh)
+    EqualVarianceTTest(df_meta_ppp.average_eig_ra, df_meta_ppp.average_eig_aa)
+
+
+#=EqualVarianceTTest
+, strokewidth = 1,strokecolor = :white
 =#
+
+    density_model1 = lm(@formula(average_eig_sh ~ numb_prey_spp * a_average * empirical_skew), df_meta_ppp)
+    density_model1 = lm(@formula(average_eig_ra ~ numb_prey_spp * a_average * empirical_skew), df_meta_ppp)
+    density_model1 = lm(@formula(average_eig_aa ~ numb_prey_spp * a_average * empirical_skew), df_meta_ppp)
+
     density_model1 = lm(@formula(average_eig_ra ~ numb_prey_spp * empirical_skew), df_meta_ppp)
     density_model1 = lm(@formula(average_eig_ra ~ numb_prey_spp * a_average), df_meta_ppp)
 
-    save("Figure3_stability.png",f_stability)
+    
 
 # ====================================================================
 # Figure 5 - latitude
