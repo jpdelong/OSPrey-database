@@ -227,9 +227,9 @@ end
     end
 
     =#
-
+df_meta.latitude
 # build the barn owl specific diets overview
-df_baow_overview = select(df_meta,:DataSet,:RaptorScientificName,:Continent,:Num_obs,:PreyPerPellet,:ecozone)
+df_baow_overview = select(df_meta,:DataSet,:RaptorScientificName,:Continent,:Latitude,:Num_obs,:PreyPerPellet,:ecozone)
 df_baow_overview[!, :ShannEnt_rare] .= ShannEnt_rare
 df_baow_overview[!, :DietRichness_rare] .= DietRichness_rare
 df_baow_overview[!, :DietRichness_rare_full] .= DietRichness_rare_full
