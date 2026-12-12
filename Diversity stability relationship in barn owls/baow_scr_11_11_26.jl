@@ -230,6 +230,7 @@ maximum_eig = zeros(Float64, howmanystudies)
 baow_eq_density = zeros(Float64, howmanystudies)
 a_average = zeros(Float64, howmanystudies)
 a_median = zeros(Float64, howmanystudies)
+a_max = zeros(Float64, howmanystudies)
 fitted_skew = zeros(Float64, howmanystudies)
 empirical_skew = zeros(Float64, howmanystudies)
 baow_eig = zeros(Float64, howmanystudies)
@@ -237,7 +238,7 @@ sol_retcode = zeros(Int64, howmanystudies)
 
 include("BAOW_model.jl")
 
-mean_or_prey_specific_a = 3 # mean is 1, prey-specific is 2, randomly shuffled a's is 3
+mean_or_prey_specific_a = 1 # mean is 1, prey-specific is 2, randomly shuffled a's is 3
 
 struct to_pass
     owl_mass::Float64
@@ -269,7 +270,7 @@ for i = 1:355 #howmanystudies
 
             u0 = zeros(Float64,29)
             u0[1:size(df_diet,1)] = df_diet.Density
-            u0[29] = 0.56
+            u0[29] = 0.0 #56
 
             masses = zeros(Float64,28)
             masses[1:size(df_diet,1)] = df_diet.PreyMass 
@@ -301,12 +302,13 @@ for i = 1:355 #howmanystudies
             a_average[i] = mean(a_owl[1:size(df_diet,1)])
             a_median[i] = median(a_owl[1:size(df_diet,1)])
 
+            a_max[i] = maximum(a_owl[1:size(df_diet,1)])
             # in the case of using the mean, replace everything with the mean
-            if mean_or_prey_specific_a == 1
-                a_owl[1:size(df_diet,1)] .= a_median[i]
-            elseif mean_or_prey_specific_a == 3
-                a_owl[1:size(df_diet,1)] = shuffle(df_diet.prey_a)
-            end
+            #if mean_or_prey_specific_a == 1
+            #    a_owl[1:size(df_diet,1)] .= a_median[i]
+            #elseif mean_or_prey_specific_a == 3
+            #    a_owl[1:size(df_diet,1)] = shuffle(df_diet.prey_a)
+            #end
 
             using Random
 
@@ -425,7 +427,7 @@ end
     #df_meta_ppp[!, :num_extant_prey] = num_extant_prey
     df_meta_ppp[!, :a_average] = a_average
     df_meta_ppp[!, :a_median] = a_median
-    #df_meta_ppp[!, :fitted_skew] = fitted_skew
+    df_meta_ppp[!, :a_max] = a_max
     df_meta_ppp[!, :empirical_skew] = empirical_skew
     df_meta_ppp[!, :numb_prey_spp] = numb_prey_spp
 
@@ -559,6 +561,7 @@ save("Figure3_stability.png",f_stability)
     density_model1 = lm(@formula(average_eig_aa ~ numb_prey_spp), df_meta_ppp)
 
     density_model1 = lm(@formula(average_eig_ra ~ a_average), df_meta_ppp)
+    #density_model1 = lm(@formula(average_eig_ra ~ a_max), df_meta_ppp)
     density_model1 = lm(@formula(average_eig_sh ~ a_average), df_meta_ppp)
     density_model1 = lm(@formula(average_eig_aa ~ a_average), df_meta_ppp)
 
@@ -566,6 +569,7 @@ save("Figure3_stability.png",f_stability)
     density_model1 = lm(@formula(average_eig_sh ~ empirical_skew), df_meta_ppp)
     density_model1 = lm(@formula(average_eig_aa ~ empirical_skew), df_meta_ppp)
 
+    density_model1 = lm(@formula(a_max ~ empirical_skew), df_meta_ppp)
 
     density_model1 = lm(@formula(average_eig_aa ~ empirical_skew), df_meta_ppp)
 
@@ -586,7 +590,35 @@ save("Figure3_stability.png",f_stability)
     density_model1 = lm(@formula(average_eig_ra ~ numb_prey_spp * a_average), df_meta_ppp)
 
     
+# ====================================================================
 
+using Pkg
+Pkg.update()
+Pkg.status()
+using StructuralEquationModels
+
+obs_vars = [:numb_prey_spp, :average_eig_ra, :a_average]
+
+graph = @StenoGraph begin
+    
+    # regression relationship
+    numb_prey_spp -> average_eig_ra
+    numb_prey_spp -> a_average
+    a_average -> average_eig_ra
+
+end
+
+partable = ParameterTAble(
+    graph,
+    observed_vars = obs_vars,
+
+)
+model = Sem(
+    specification = partable,
+    data = df
+)
+
+result = fit(model)
 # ====================================================================
 # Figure 5 - latitude
 # ====================================================================
