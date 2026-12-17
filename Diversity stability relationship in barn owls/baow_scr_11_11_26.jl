@@ -19,6 +19,7 @@ begin
     using ColorSchemes
     using CategoricalArrays
     using DifferentialEquations
+    using OrdinaryDiffEqFIRK
     using ForwardDiff
     using NLsolve
     using LinearAlgebra
