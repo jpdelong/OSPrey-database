@@ -1,35 +1,46 @@
-# this script processes the link between abundances of mammal prey and their prevalence in barn owl diets globally
+# BARN OWL DIVERSITY STABILITY ANALSYIS 
+# this script processes barn owl diets for the space clearance rates
+# runs food web models using this parameterization
+# tests for a relationship between diversity and stability
+# looks at the specific distributions of the space clearance rates
 
-using CSV
-using DataFrames
-using GLMakie
-using Statistics
-using GLM
-using MixedModels
-using StatsBase
-using FreqTables
-using ColorSchemes
-using CategoricalArrays
-using DifferentialEquations
-using ForwardDiff
-using NLsolve
-using LinearAlgebra
-using Distributions
-using Random
+# the code is for the manuscript "" by 
 
-pwd() # check and confirm you are in the directory
-dir = "C:/Users/93652672/OneDrive - University of Nebraska/Documents/GitHub/OSPrey-database/Diversity stability relationship in barn owls/"
+# first block sets up the path and loads packages
+begin 
+    using CSV
+    using DataFrames
+    using GLMakie
+    using Statistics
+    using GLM
+    using MixedModels
+    using StatsBase
+    using FreqTables
+    using ColorSchemes
+    using CategoricalArrays
+    using DifferentialEquations
+    using ForwardDiff
+    using NLsolve
+    using LinearAlgebra
+    using Distributions
+    using Random
 
-cd(dir)
+    pwd() # check and confirm you are in the directory
+    dir = "C:/Users/93652672/OneDrive - University of Nebraska/Documents/GitHub/OSPrey-database/Diversity stability relationship in barn owls/"
 
-plots_dir = "C:/Users/93652672/OneDrive - University of Nebraska/Documents/GitHub/OSPrey-database/Diversity stability relationship in barn owls/plots/"
-isdir(plots_dir) || mkpath(plots_dir)  
+    cd(dir)
 
-include("BAOW_model.jl")
+    plots_dir = "C:/Users/93652672/OneDrive - University of Nebraska/Documents/GitHub/OSPrey-database/Diversity stability relationship in barn owls/plots/"
+    isdir(plots_dir) || mkpath(plots_dir)  
 
+    include("BAOW_model.jl")
+
+end
 # to create the environment, in the pkg repl (]), type generate BarnOwlGlobalDiet
 # to activate the environment, in the pkg repl (]), type activate BarnOwlGlobalDiet
 
+# pick a color gradient to use
+# some cool ones are here, you choose
 colorgrad = cgrad(:roma, 10, categorical = true, scale = :exp)
 colorgrad = cgrad(:bukavu, 10, categorical = true, scale = :exp)
 colorgrad = cgrad(:glasgow, 10, categorical = true, scale = :exp)
@@ -38,38 +49,42 @@ colorgrad = cgrad(:managua, 10, categorical = true, scale = :exp)
 # =============================================================================
 ############# step 1, determine the body mass - density scaling relationship
 # =============================================================================
-df_density = CSV.read("Dataset_density2.csv",DataFrame) # read in density data
-df_density = df_density[findall(df_density.Order .!= "NA"),:] # drop everything that is rows with just NA
 
-# open up a vector to hold the body masses
-number_rows = size(df_density,1)
-masses = zeros(Float64,number_rows)
+begin
 
-# read in the body masses to pair with the densities
-df_bodymass = CSV.read("Dataset_predictions.csv",DataFrame) # read in density data
+    df_density = CSV.read("Dataset_density2.csv",DataFrame) # read in density data
+    df_density = df_density[findall(df_density.Order .!= "NA"),:] # drop everything that is rows with just NA
 
-# cycle through the density dataset and pass in the mammal body mass
-for i = 1:number_rows
-    row_species = df_density.AcceptedName_COL[i]
-    mass_to_fill = df_bodymass.BM[findall(df_bodymass.Species .== row_species)]
-    if length(mass_to_fill) > 1
-        mass_to_fill = mean(mass_to_fill)
+    # open up a vector to hold the body masses
+    number_rows = size(df_density,1)
+    masses = zeros(Float64,number_rows)
+
+    # read in the body masses to pair with the densities
+    df_bodymass = CSV.read("Dataset_predictions.csv",DataFrame) # read in density data
+
+    # cycle through the density dataset and pass in the mammal body mass
+    for i = 1:number_rows
+        row_species = df_density.AcceptedName_COL[i]
+        mass_to_fill = df_bodymass.BM[findall(df_bodymass.Species .== row_species)]
+        if length(mass_to_fill) > 1
+            mass_to_fill = mean(mass_to_fill)
+        end
+        if !isempty(mass_to_fill)
+            masses[i] = mass_to_fill[]
+        end
     end
-    if !isempty(mass_to_fill)
-        masses[i] = mass_to_fill[]
-    end
+
+    df_density[!, :BodyMass] .= masses
+    df_density = df_density[findall(df_density.BodyMass .!= 0),:] # drop rows with 0 body mass
+    df_density[!, :LogDensity] = log10.(df_density.Density_km) # log10 tranform the density
+    df_density[!, :LogMass] = log10.(df_density.BodyMass) # log10 transform the body mass
+
+    # model 1 - allometry with orders
+    density_model_2 = lm(@formula(LogDensity ~ LogMass * Order), df_density)
+    #lm_2 = lm(@formula(LogDensity ~ LogMass + Order), df_density)
+    mainr2 = r2(density_model_2)
+
 end
-
-df_density[!, :BodyMass] .= masses
-df_density = df_density[findall(df_density.BodyMass .!= 0),:] # drop rows with 0 body mass
-df_density[!, :LogDensity] = log10.(df_density.Density_km) # log10 tranform the density
-df_density[!, :LogMass] = log10.(df_density.BodyMass) # log10 transform the body mass
-
-# model 1 - allometry with orders
-density_model_2 = lm(@formula(LogDensity ~ LogMass * Order), df_density)
-#lm_2 = lm(@formula(LogDensity ~ LogMass + Order), df_density)
-mainr2 = r2(density_model_2)
-
 # =============================================================================
 ###### step 2, read in the barn owl diets
 # =============================================================================
