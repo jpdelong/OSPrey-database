@@ -104,38 +104,41 @@ end
 ###### step 3, reduce to data sets that have prey per pellet data 
 # =============================================================================
 
-# we can directly eliminate rows withoout ppp in df_meta    
-df_meta_ppp = dropmissing(df_meta,:PreyPerPellet)
+begin
 
-unique(df_meta_ppp.RaptorScientificName)
+    # we can directly eliminate rows withoout ppp in df_meta    
+    df_meta_ppp = dropmissing(df_meta,:PreyPerPellet)
 
-howmanystudies = length(unique(df_meta_ppp.DataSet))
+    unique(df_meta_ppp.RaptorScientificName)
 
-# in df_baow, we have to identify the datasets by id to drop them
-idx_to_drop = ismissing.(df_meta.PreyPerPellet) # which dataset ids have no ppp
-datasets_to_keep = df_meta.DataSet[findall(idx_to_drop .== 0)]
+    howmanystudies = length(unique(df_meta_ppp.DataSet))
 
-# set up a loop to split and push datasets out to a dataset of datasets
-df_baow_ppp = DataFrame[]
-for i = 1:length(datasets_to_keep)
-    push!(df_baow_ppp,df_baow[df_baow.DataSet .== datasets_to_keep[i],:]) # keep the ones that aren't missing
+    # in df_baow, we have to identify the datasets by id to drop them
+    idx_to_drop = ismissing.(df_meta.PreyPerPellet) # which dataset ids have no ppp
+    datasets_to_keep = df_meta.DataSet[findall(idx_to_drop .== 0)]
+
+    # set up a loop to split and push datasets out to a dataset of datasets
+    df_baow_ppp = DataFrame[]
+    for i = 1:length(datasets_to_keep)
+        push!(df_baow_ppp,df_baow[df_baow.DataSet .== datasets_to_keep[i],:]) # keep the ones that aren't missing
+    end
+
+    # add the log10 of prey mass
+        df_baow[!, :LogMass] = log10.(df_baow.PreyMass) 
+
+    # Need to convert the "orders" column to categorical type
+        df_baow.group = categorical(df_baow.PreyOrder)
+        # Then create a new column of the underlying integer codes
+        df_baow.group_idx = levelcode.(df_baow.group)
+
+    # open an empty vector to hold non-rarefied prey richness
+    numb_prey_spp = zeros(Float64, howmanystudies)
+
+    # open an empty vector to hold some other information
+    baow_a_store = zeros(Float64, howmanystudies)
+    sum_R = zeros(Float64, howmanystudies)
+
 end
-
-# add the log10 of prey mass
-    df_baow[!, :LogMass] = log10.(df_baow.PreyMass) 
-
-# Need to convert the "orders" column to categorical type
-    df_baow.group = categorical(df_baow.PreyOrder)
-    # Then create a new column of the underlying integer codes
-    df_baow.group_idx = levelcode.(df_baow.group)
-
-# open an empty vector to hold non-rarefied prey richness
-numb_prey_spp = zeros(Float64, howmanystudies)
-
-# open an empty vector to hold some other information
-baow_a_store = zeros(Float64, howmanystudies)
-sum_R = zeros(Float64, howmanystudies)
-
 # ==========================================================================================
 ###### step 4, # cycle through the datasets to generate 
 # ==========================================================================================
@@ -440,6 +443,11 @@ end
     df_meta_ppp[!, :z_latitude] = zscore(df_meta_ppp.Latitude)
 
 
+
+CSV.write("BarnOwl_scrs.csv", df_meta_ppp)
+df_meta_ppp = CSV.read("BarnOwl_scrs.csv",DataFrame) # read in density data
+
+
 minimum(df_meta_ppp.numb_prey_spp)
 maximum(df_meta_ppp.numb_prey_spp)
 
@@ -462,38 +470,62 @@ df_FoRAGE = CSV.read("FoRAGE_db_V5_Dec_20_2024_sources_and_meta.csv",DataFrame) 
 
     baow_observed_a = select(df_meta_ppp,:a_average) # pull the a's from df_meta
 
+    include("LogLogRegress.jl")
 begin
 
 f_scr = Figure()
 
     ax_a = Axis(f_scr[1, 1], xlabel = "Predator body mass (mg)", ylabel = "scr (m^2 per pred per day)", yscale = log10, xscale = log10)
-    a1 = scatter!(ax_a,PredMass, FoRAGE_a, color = colorgrad[7], alpha=0.4)
+    a1 = scatter!(ax_a,PredMass, FoRAGE_a, color = colorgrad[7], alpha=0.8)
     a2 = scatter!(ax_a, repeat([6e5],length(baow_observed_a.a_average)), baow_observed_a.a_average[:].*1e5, color = colorgrad[3], alpha=0.4)
     axislegend(ax_a, [a1, a2], ["Other spp", "Barn Owls"], position = :lt)
 
+    # plot skewness-scr
+    ax_skew_a = Axis(f_scr[1, 2], xlabel = "Prey species", ylabel = "log Average scr (a)")
+    scatter!(ax_skew_a, df_meta_ppp.numb_prey_spp, log.(df_meta_ppp.a_average), color = colorgrad[7], alpha=0.8)
+
     # plot prey species richness-scr
     ax_diet_scr = Axis(f_scr[2, 1], xlabel = "log Average scr (a)", ylabel = "log Maximum a")
-    scatter!(log.(df_meta_ppp.a_average), log.(df_meta_ppp.a_max), color = colorgrad[7], alpha=0.5)
+    scatter!(log.(df_meta_ppp.a_average), log.(df_meta_ppp.a_max), color = colorgrad[7], alpha=0.8)
+    fitted_model, df_predict_y, new_x = LogLogRegress(df_meta_ppp,"a_average","a_max")    
+    band!(ax_diet_scr,log.(new_x[:,1]),df_predict_y.lower,df_predict_y.upper, color = (:gray, 0.2))
+    rod = lines!(ax_diet_scr,log.(new_x[:,1]), df_predict_y.prediction, linewidth = 2, color = :black)
 
     # plot skewness-scr
     ax_skew_a = Axis(f_scr[2, 2], xlabel = "Prey species", ylabel = "log Maximum a")
-    scatter!(ax_skew_a, df_meta_ppp.numb_prey_spp, df_meta_ppp.a_max, color = colorgrad[7], alpha=0.5)
+    scatter!(ax_skew_a, df_meta_ppp.numb_prey_spp, df_meta_ppp.a_max, color = colorgrad[7], alpha=0.8)
+    mdl_max_spp = lm(@formula(a_max ~ numb_prey_spp), df_meta_ppp)
+    new_x = DataFrame(numb_prey_spp = range(0, maximum(df_meta_ppp.numb_prey_spp), length=10))
+    cf_plot_regression(new_x,ax_skew_a,mdl_max_spp)
 
     # plot skewness-scr
     #ax_skew_a = Axis(f_scr[1, 3], xlabel = "Prey species", ylabel = "log Maximum a")
-    #scatter!(ax_skew_a, df_meta_ppp.numb_prey_spp, log.(df_meta_ppp.a_max), color = colorgrad[7], alpha=0.5)
+    #scatter!(ax_skew_a, df_meta_ppp.numb_prey_spp, log.(df_meta_ppp.a_max), color = colorgrad[7], alpha=0.8)
+    #scatter!(ax_skew_a, df_meta_ppp.numb_prey_spp, log.(df_meta_ppp.a_average), color=df_meta_ppp.ShannEnt_rare, colormap=:viridis)
 
-    # plot skewness-scr
-    ax_skew_a = Axis(f_scr[1, 2], xlabel = "Prey species", ylabel = "log Average scr (a)")
-    scatter!(ax_skew_a, df_meta_ppp.numb_prey_spp, log.(df_meta_ppp.a_average), color = colorgrad[7], alpha=0.5)
-
+    #=for (g, c) in zip(unique(df_meta_ppp.Continent), [:black, :blue, :red, :purple, :green, :yellow])
+        idx = df_meta_ppp.Continent .== g
+        scatter!(ax_skew_a, df_meta_ppp.numb_prey_spp[idx], df_meta_ppp.a_average[idx], color=c, label=g)
+    end=#
+    
     f_scr
 end
 
     save("Figure1_scr.png",f_scr)
 
-    density_model1 = lm(@formula(log(a_average) ~ numb_prey_spp), df_meta_ppp)
+
+    using RobustModels
+    model = rlm(@formula(log(a_max) ~ numb_prey_spp), df_meta_ppp, MEstimator{HuberLoss}())
+    coeftable(model)
     density_model1 = lm(@formula(log(a_max) ~ numb_prey_spp), df_meta_ppp)
+
+
+    model = rlm(@formula(log(a_average) ~ numb_prey_spp), df_meta_ppp, MEstimator{HuberLoss}())
+    coeftable(model)
+    density_model1 = lm(@formula(log(a_average) ~ numb_prey_spp), df_meta_ppp)
+
+
+
     density_model1 = lm(@formula(log(a_max) ~ log(a_average)), df_meta_ppp)
 
     
