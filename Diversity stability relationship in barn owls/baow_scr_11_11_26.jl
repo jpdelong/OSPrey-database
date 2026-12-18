@@ -25,6 +25,7 @@ begin
     using LinearAlgebra
     using Distributions
     using Random
+    using LsqFit
 
     pwd() # check and confirm you are in the directory
     dir = "C:/Users/93652672/OneDrive - University of Nebraska/Documents/GitHub/OSPrey-database/Diversity stability relationship in barn owls/"
@@ -588,6 +589,14 @@ end
 # Figure 2 - example dynamics
 # ====================================================================
 
+using FileIO
+
+img = load("phylopic_tyto.png")
+
+
+
+
+
 # open up a figure, set up starting versus ending species number
 begin
     
@@ -608,6 +617,22 @@ f_dynamics = Figure()
         end
         lines!(ax2, sol_p.t, sol_low[29,:], label="Owls", color=colorgrad[7])
 
+        #= Create an inset axis
+        inset = Axis(
+            f_dynamics[1, 1],
+            width = Relative(0.25),
+            height = Relative(0.25),
+            halign = :right,
+            valign = :top
+        )
+
+        image!(inset, img)
+        hidedecorations!(inset)
+        hidespines!(inset)
+
+        imgplot = image!(ax1, 0.2..0.3, 0.4..0.5, img)
+        rotate!(imgplot, π/2)   # 90 degrees
+        =#
 
     sol_high = all_solutions[2]
 
@@ -733,9 +758,76 @@ density_model1 = lm(@formula(Avg_eig ~ Avg_a * type), df_test)
 # ====================================================================
 # Figure 4 - barn owl density
 # ====================================================================
-    b1 = scatter!(ax_extant, df_meta_ppp.numb_prey_spp, df_meta_ppp.average_eig_aa, color = color_aa, alpha=0.8)
-    b2 = scatter!(ax_extant, df_meta_ppp.numb_prey_spp, df_meta_ppp.average_eig_sh, color = color_sh, alpha=0.8)
-    axislegend(ax_extant, [b3, b2, b1], ["Real", "Shuffled", "Averaged"], position = :lb)
+
+@. model(x, p) = p[1]*x / (1 + p[1]*p[2]*x)
+
+p0 = [0.5, 1/10]
+lower_p = [0.0; 1/15]
+upper_p = [10; 1/2]
+xrange = LinRange(0, maximum(df_meta_ppp.numb_prey_spp), 30)
+
+begin
+f_density = Figure()
+
+    # first panel, real distribution
+    ax_max_eig_real = Axis(f_density[1, 1], title = "Real distribution", xlabel = "Prey richness", ylabel = "Barn owl density")
+        ylims!(ax_max_eig_real,[0,13])
+    scatter!(ax_max_eig_real, df_meta_ppp.numb_prey_spp, df_meta_ppp.baow_eq_density_ra, color = color_ra, alpha=0.8)
+
+    fit = curve_fit(model, df_meta_ppp.numb_prey_spp, df_meta_ppp.baow_eq_density_ra, p0; lower = lower_p, upper = upper_p)
+    y_fit = model(xrange, fit.param)
+    lines!(ax_max_eig_real, xrange, y_fit, color=color_ra, label="", linewidth=2)
+
+    # second panel, shuffled
+    ax_max_eig_sh = Axis(f_density[1, 2], title = "Shuffled distribution", xlabel = "Prey richness")
+        ylims!(ax_max_eig_sh,[0,13])
+    scatter!(ax_max_eig_sh, df_meta_ppp.numb_prey_spp, df_meta_ppp.baow_eq_density_sh, color = color_sh, alpha=0.8)
+
+    fit = curve_fit(model, df_meta_ppp.numb_prey_spp, df_meta_ppp.baow_eq_density_sh, p0; lower = lower_p, upper = upper_p)
+    y_fit = model(xrange, fit.param)
+    lines!(ax_max_eig_sh, xrange, y_fit, color=color_sh, label="", linewidth=2)
+
+    # third panel, averaged
+    ax_max_eig_avg = Axis(f_density[1, 3], title = "Averaged", xlabel = "Prey richness")
+        ylims!(ax_max_eig_avg,[0,13])
+    scatter!(ax_max_eig_avg, df_meta_ppp.numb_prey_spp, df_meta_ppp.baow_eq_density_aa, color = color_aa, alpha=0.8)
+
+    fit = curve_fit(model, df_meta_ppp.numb_prey_spp, df_meta_ppp.baow_eq_density_aa, p0; lower = lower_p, upper = upper_p)
+    y_fit = model(xrange, fit.param)
+    lines!(ax_max_eig_avg, xrange, y_fit, color=color_aa, label="", linewidth=2)
+
+    f_density
+end
+    save("Figure4_density.png",f_density)
+
+
+# test for offset in ra-sh with convenience function
+    include("bootstrap_test_differences.jl")
+    diffs1,diffs2 = bootstrap_test_differences(df_meta_ppp.numb_prey_spp,df_meta_ppp.baow_eq_density_ra,df_meta_ppp.baow_eq_density_sh,200,p0,lower_p,upper_p)
+    ci = quantile(diffs1, [0.025, 0.975])
+    ci = quantile(diffs2, [0.025, 0.975])
+
+# test for offset in ra-sh with convenience function
+    diffs1,diffs2 = bootstrap_test_differences(df_meta_ppp.numb_prey_spp,df_meta_ppp.baow_eq_density_sh,df_meta_ppp.baow_eq_density_aa,200,p0,lower_p,upper_p)
+    ci = quantile(diffs1, [0.025, 0.975])
+    ci = quantile(diffs2, [0.025, 0.975])
+
+# test for offset in ra-sh with convenience function
+    diffs1,diffs2 = bootstrap_test_differences(df_meta_ppp.numb_prey_spp,df_meta_ppp.baow_eq_density_ra,df_meta_ppp.baow_eq_density_aa,200,p0,lower_p,upper_p)
+    ci = quantile(diffs1, [0.025, 0.975])
+    ci = quantile(diffs2, [0.025, 0.975])
+
+    
+
+fit = curve_fit(model, df_meta_ppp.numb_prey_spp, df_meta_ppp.baow_eq_density_aa, p0; lower = lower_p, upper = upper_p)
+param = fit.param
+# or coef(fit)
+cis = confidence_interval(fit, 0.05)
+
+
+
+
+#    axislegend(ax_extant, [b3, b2, b1], ["Real", "Shuffled", "Averaged"], position = :lb)
 
 
 
