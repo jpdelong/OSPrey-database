@@ -35,6 +35,8 @@ begin
     isdir(plots_dir) || mkpath(plots_dir)  
 
     include("BAOW_model.jl")
+    include("cf_plot_regression.jl")
+
 
 end
 # to create the environment, in the pkg repl (]), type generate BarnOwlGlobalDiet
@@ -550,7 +552,6 @@ end
 # Figure 1 - latitude effects 
 # ====================================================================
 
-include("cf_plot_regression.jl")
 begin
 
 f_latitude = Figure()
@@ -568,7 +569,7 @@ f_latitude = Figure()
     scatter!(df_meta_ppp.numb_prey_spp, df_meta_ppp.RERichness, color = colorgrad[7], alpha=0.5)
 
     mdl_diet_prey = lm(@formula(RERichness ~ numb_prey_spp), df_meta_ppp)
-    new_x = DataFrame(numb_prey_spp = range(minimum(numb_prey_spp), maximum(numb_prey_spp), length=10))
+    new_x = DataFrame(numb_prey_spp = range(minimum(df_meta_ppp.numb_prey_spp), maximum(df_meta_ppp.numb_prey_spp), length=10))
     cf_plot_regression(new_x,ax_diet_prey,mdl_diet_prey)
 
     # regression model - diet species richness vs latitude
@@ -588,34 +589,37 @@ end
 # ====================================================================
 
 # open up a figure, set up starting versus ending species number
+begin
+    
 f_dynamics = Figure()
 
-sol_low = all_solutions[42]
+    sol_low = all_solutions[42]
 
-any(isnan, sol_low)
+    any(isnan, sol_low)
 
-# low diversity example
-ax1 = Axis(f_dynamics[1,1], ylabel = "Mammals", xlabel = "Years", 
-        xticks = ([0, 3650, 2*3650, 3*3650, 4*3650, 5*3650],["0","10","20","30","40","50"]))
-ax2 = Axis(f_dynamics[1,2], ylabel = "Barn Owls", xlabel = "Years", 
-        xticks = ([0, 3650, 2*3650, 3*3650, 4*3650, 5*3650],["0","10","20","30","40","50"]))
+    # low diversity example
+    ax1 = Axis(f_dynamics[1,1], ylabel = "Mammals", xlabel = "Years", 
+            xticks = ([0, 3650, 2*3650, 3*3650, 4*3650, 5*3650],["0","10","20","30","40","50"]))
+    ax2 = Axis(f_dynamics[1,2], ylabel = "Barn Owls", xlabel = "Years", 
+            xticks = ([0, 3650, 2*3650, 3*3650, 4*3650, 5*3650],["0","10","20","30","40","50"]))
 
-    for q in 1:3
-        lines!(ax1, sol_p.t, sol_low[q,:], color = colorgrad[7])
-    end
-    lines!(ax2, sol_p.t, sol_low[29,:], label="Owls", color=colorgrad[7])
+        for q in 1:3
+            lines!(ax1, sol_p.t, sol_low[q,:], color = colorgrad[7])
+        end
+        lines!(ax2, sol_p.t, sol_low[29,:], label="Owls", color=colorgrad[7])
 
 
-sol_high = all_solutions[2]
+    sol_high = all_solutions[2]
 
-# high diversity example
-    for q in 1:13
-        lines!(ax1, sol_p.t, sol_high[q,:], color=colorgrad[3])
-    end  
-    lines!(ax2, sol_p.t, sol_high[29,:], label="Owls", color=colorgrad[3])
+    # high diversity example
+        for q in 1:13
+            lines!(ax1, sol_p.t, sol_high[q,:], color=colorgrad[3])
+        end  
+        lines!(ax2, sol_p.t, sol_high[29,:], label="Owls", color=colorgrad[3])
 
-    save("Figure2_dynamics.png",f_dynamics)
+        save("Figure2_dynamics.png",f_dynamics)
 
+end
 # ====================================================================
 # Figure 3 - stability
 # ====================================================================
