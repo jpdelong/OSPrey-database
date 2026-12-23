@@ -14,7 +14,7 @@ using Plots
 using FreqTables
 using StatsBase
 
-df_diets = CSV.read("RaptorDiets_V3.csv",DataFrame) # read in diet data
+df_diets = CSV.read("RaptorDiets_V4.csv",DataFrame) # read in diet data
 # drop any rows with missing count data
 df_diets = dropmissing(df_diets,:Count)
     df_diets.Count = replace(df_diets.Count, "NA"=>missing) # switch NAs to missing
@@ -44,7 +44,7 @@ length_of_diet_df = size(df_diets,1)
 # creat an empty vector to pass in the rarefied frequencies
 Freqs_rare_list = zeros(Float64, length_of_diet_df)
 
-df_meta = CSV.read("RaptorDiets_Metadata_V3.csv",DataFrame) # read in study overview data
+df_meta = CSV.read("RaptorDiets_Metadata_V4.csv",DataFrame) # read in study overview data
     df_meta = dropmissing(df_meta,:DataSet)
     df_meta.PreyPerPellet = replace(df_meta.PreyPerPellet, "NA"=>missing) # switch NAs to missing
 

@@ -162,7 +162,7 @@ end
 ###### step 4, # cycle through the datasets to generate 
 # ==========================================================================================
 
-baow_h = 0.02 # choose this if you want to run the main analysis
+baow_h = 0.02 # handling time as previously identified in prior paper (DeLong et al 2027 ECOLOGY)
 
 diet_datasets = DataFrame[]
 baow_a_all = []
@@ -265,7 +265,7 @@ begin
 
     include("BAOW_model.jl")
 
-    mean_or_prey_specific_a = 1 # mean is 1, prey-specific is 2, randomly shuffled a's is 3
+    mean_or_prey_specific_a = 2 # mean is 1, prey-specific is 2, randomly shuffled a's is 3
 
     struct to_pass
         owl_mass::Float64
@@ -457,14 +457,14 @@ end
 # add some centered and scale versions of the main predictors
     df_meta_ppp[!, :z_a_average] = zscore(a_average)
     df_meta_ppp[!, :z_a_median] = zscore(a_median)
-    df_meta_ppp[!, :z_empirical_skew] = zscore(empirical_skew)
+    df_meta_ppp[!, :z_a_max] = zscore(df_meta_ppp.a_max)
     df_meta_ppp[!, :z_numb_prey_spp] = zscore(numb_prey_spp)
     df_meta_ppp[!, :z_latitude] = zscore(df_meta_ppp.Latitude)
 
 
 
 CSV.write("BarnOwl_scrs.csv", df_meta_ppp)
-df_meta_ppp = CSV.read("BarnOwl_scrs.csv",DataFrame) # read in density data
+df_meta_ppp = CSV.read("BarnOwl_scrs.csv",DataFrame) # read in previously made file
 
 
 minimum(df_meta_ppp.numb_prey_spp)
@@ -594,9 +594,6 @@ using FileIO
 img = load("phylopic_tyto.png")
 
 
-
-
-
 # open up a figure, set up starting versus ending species number
 begin
     
@@ -613,9 +610,9 @@ f_dynamics = Figure()
             xticks = ([0, 3650, 2*3650, 3*3650, 4*3650, 5*3650],["0","10","20","30","40","50"]))
 
         for q in 1:3
-            lines!(ax1, sol_p.t, sol_low[q,:], color = colorgrad[7])
+            lines!(ax1, t_solution, sol_low[q,:], color = colorgrad[7])
         end
-        lines!(ax2, sol_p.t, sol_low[29,:], label="Owls", color=colorgrad[7])
+        lines!(ax2, t_solution, sol_low[29,:], label="Owls", color=colorgrad[7])
 
         #= Create an inset axis
         inset = Axis(
@@ -638,13 +635,15 @@ f_dynamics = Figure()
 
     # high diversity example
         for q in 1:13
-            lines!(ax1, sol_p.t, sol_high[q,:], color=colorgrad[3])
+            lines!(ax1, t_solution, sol_high[q,:], color=colorgrad[3])
         end  
-        lines!(ax2, sol_p.t, sol_high[29,:], label="Owls", color=colorgrad[3])
+        lines!(ax2, t_solution, sol_high[29,:], label="Owls", color=colorgrad[3])
+
+    f_dynamics    
+end
 
         save("Figure2_dynamics.png",f_dynamics)
 
-end
 # ====================================================================
 # Figure 3 - stability
 # ====================================================================
@@ -752,6 +751,20 @@ density_model1 = lm(@formula(Avg_eig ~ Max_a * type), df_test)
 density_model1 = lm(@formula(Avg_eig ~ Avg_a * type), df_test)
 
 
+# do a multiple regression test for predictors of stability
+density_model1 = lm(@formula(average_eig_ra ~ numb_prey_spp + a_average + a_max), df_meta_ppp)
+
+density_model1 = lm(@formula(average_eig_ra ~ z_numb_prey_spp + z_a_average + z_a_max), df_meta_ppp)
+density_model1 = lm(@formula(average_eig_aa ~ z_numb_prey_spp + z_a_average + z_a_max), df_meta_ppp)
+density_model1 = lm(@formula(average_eig_sh ~ z_numb_prey_spp + z_a_average + z_a_max), df_meta_ppp)
+
+density_model1 = lm(@formula(average_eig_ra ~ z_numb_prey_spp + z_a_average + z_a_max), df_meta_ppp)
+
+
+
+
+density_model1 = lm(@formula(average_eig_ra ~ z_numb_prey_spp + z_a_average + z_a_max + z_numb_prey_spp*z_a_average + z_numb_prey_spp*z_a_max + z_numb_prey_spp*z_a_max*z_a_average), df_meta_ppp)
+density_model1 = lm(@formula(average_eig_ra ~ z_numb_prey_spp + z_a_average + z_a_max + z_numb_prey_spp*z_a_average + z_numb_prey_spp*z_a_max*z_a_average), df_meta_ppp)
 
 # ====================================================================
 # Figure 4 - barn owl density
@@ -828,6 +841,15 @@ end
 
     
 
+    ########
+
+
+    # add up mammal productivity
+
+
+    
+    #######
+
 @. model(x, p) = p[1] / x
 p0 = [0.5] # starting values
 lower_p = [0.0]
@@ -849,7 +871,7 @@ param = fit.param
 cis = confidence_interval(fit, 0.05)
 
 
-density_model1 = lm(@formula(average_eig_ra ~ z_numb_prey_spp + z_a_average + z_empirical_skew), df_meta_ppp)
+density_model1 = lm(@formula(average_eig_ra ~ z_numb_prey_spp + z_a_average), df_meta_ppp)
 
 
 vif(density_model1)
