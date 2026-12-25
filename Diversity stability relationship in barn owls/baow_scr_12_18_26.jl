@@ -262,6 +262,9 @@ begin
     empirical_skew = zeros(Float64, howmanystudies)
     baow_eig = zeros(Float64, howmanystudies)
     sol_retcode = zeros(Int64, howmanystudies)
+    sum_r_max = zeros(Float64, howmanystudies)
+    sum_prey_dens = zeros(Float64, howmanystudies)
+    northsouth = zeros(Float64, howmanystudies)
 
     include("BAOW_model.jl")
 
@@ -415,6 +418,12 @@ for i = 1:355 #howmanystudies
             num_extant_prey[i] = size(df_diet,1) - (num_low - (28 - size(df_diet,1)))
 
             # ------------------------------------------
+            # add up prey productivity
+
+            sum_r_max[i] = sum(r_max .* masses .* (1.0 .- sol_p.u[end][1:28] ./ K))
+            sum_prey_dens[i] = sum(sol_p.u[end][1:28])
+
+            # ------------------------------------------
             # estimate the skewness of the scr's
             
             #= first try fitting a lognormal, which only works if spp > 1
@@ -453,6 +462,10 @@ end
     df_meta_ppp[!, :a_max] = a_max
     df_meta_ppp[!, :empirical_skew] = empirical_skew
     df_meta_ppp[!, :numb_prey_spp] = numb_prey_spp
+    df_meta_ppp[!, :sum_r_max] = sum_r_max
+    df_meta_ppp[!, :northsouth] = northsouth
+    
+    df_meta_ppp.northsouth[findall(df_meta_ppp.Latitude .> 0)] .= 1
 
 # add some centered and scale versions of the main predictors
     df_meta_ppp[!, :z_a_average] = zscore(a_average)
@@ -550,7 +563,7 @@ end
     
 
 # ====================================================================
-# Figure 1 - latitude effects 
+# Figure 5 - latitude effects 
 # ====================================================================
 
 begin
@@ -583,7 +596,12 @@ f_latitude = Figure()
 
     f_latitude
 end
-    save("Figure1_latitude.png",f_latitude)
+    save("Figure5_latitude.png",f_latitude)
+
+
+    mdl_diet_lat = lm(@formula(numb_prey_spp ~ abs(Latitude) * northsouth), df_meta_ppp)
+    # no indication of a difference between northern and southern hemisphere
+
 
 # ====================================================================
 # Figure 2 - example dynamics
@@ -841,14 +859,7 @@ end
 
     
 
-    ########
 
-
-    # add up mammal productivity
-
-
-    
-    #######
 
 @. model(x, p) = p[1] / x
 p0 = [0.5] # starting values
@@ -981,11 +992,26 @@ f_mass = Figure()
     save("Figure4_mass.png",f_mass)
 
 # ====================================================================
-# some stats on predictors of the average eigenvalue
+# add up mammal productivity
 # ====================================================================
 
 
+    density_model1 = lm(@formula(baow_eq_density_ra ~ sum_r_max), df_meta_ppp)
 
+f_productivity = Figure()
+    ax_prod = Axis(f_productivity[1, 1], xlabel = "Total productivity", ylabel = "Barn owl abundance")
+        ylims!(ax_lat_stability,[-0.8,0.1])
+    scatter!(ax_prod, df_meta_ppp.numb_prey_spp, df_meta_ppp.baow_eq_density_ra, color = color_ra, alpha=0.9)
+sum_r_max
+
+    ########
+
+
+    # 
+
+
+    
+    #######
 
 
 #=    
@@ -1170,10 +1196,7 @@ density_model1 = lm(@formula(ShannEnt_rare ~ numb_prey_spp), df_meta2)
 # ====================================================================
 
 
-u0 = []
-tspan = [0 10]
-
-solve_BAOW_ODE(u0,tspan,masses,a_owl)
+# trying to get a prey productivity measurement
 
 
 
