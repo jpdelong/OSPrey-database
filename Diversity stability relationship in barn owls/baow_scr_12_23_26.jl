@@ -36,8 +36,8 @@ begin
     isdir(plots_dir) || mkpath(plots_dir)  
 
     include("BAOW_model.jl")
-    include("cf_plot_regression.jl")
-
+    include("cf_plot_regression.jl") # convenience function for plotting regressions with confidence bounds
+    include("cf_plot_regression2.jl") # convenience function for plotting regressions with confidence bounds, handles weighted regressions too
 
 end
 # to create the environment, in the pkg repl (]), type generate BarnOwlGlobalDiet
@@ -242,7 +242,7 @@ df_meta_ppp[!, :numb_prey_spp] = numb_prey_spp
 #df_meta_no_ppp = df_meta_no_ppp[findall(df_meta_no_ppp.Num_obs .> 20),:] # drop rows with 0 body mass
 
 # ==========================================================================================
-###### step 4, # cycle through the datasets to generate ranks, slopes, and diversity metrics
+###### step 4, # cycle through the datasets to run models
 # ==========================================================================================
 
 begin
@@ -265,6 +265,8 @@ begin
     sum_r_max = zeros(Float64, howmanystudies)
     sum_prey_dens = zeros(Float64, howmanystudies)
     northsouth = zeros(Float64, howmanystudies)
+
+    unstable_sols = []
 
     include("BAOW_model.jl")
 
@@ -332,11 +334,13 @@ for i = 1:355 #howmanystudies
             a_median[i] = median(a_owl[1:size(df_diet,1)])
 
             a_max[i] = maximum(a_owl[1:size(df_diet,1)])
-            # in the case of using the mean, replace everything with the mean
-            if mean_or_prey_specific_a == 1
+            # here we modify the distribution of space clearance rate in different ways
+            if mean_or_prey_specific_a == 1 # in the case of using the mean, replace everything with the mean
                 a_owl[1:size(df_diet,1)] .= a_median[i]
-            elseif mean_or_prey_specific_a == 3
+            elseif mean_or_prey_specific_a == 3 # in the case of shuffling, just shuffle the order
                 a_owl[1:size(df_diet,1)] = shuffle(df_diet.prey_a)
+            elseif mean_or_prey_specific_a == 4 # test the effect of the maximum scr
+                a_owl[findall(a_owl .== maximum(a_owl))] .= a_median[i]
             end
 
             # other owl-specific parameters
@@ -349,12 +353,17 @@ for i = 1:355 #howmanystudies
             prob = ODEProblem(BAOW_model, u0, tspan, p)
             sol_p = solve(prob, RadauIIA5(); saveat=0.1)
 
-            #if sol_p.retcode == 7
-                #sol_p = solve(prob, RadauIIA9(); saveat=0.1)
-            #end
+            if sol_p.retcode == ReturnCode.Unstable
+                sol_p = solve(prob, RadauIIA3(); saveat=0.1)
+            end
 
-            #sol_retcode[i] = sol_p.retcode[1]
-            #DefaultODEAlgorithm
+            if sol_p.retcode == ReturnCode.Unstable
+                sol_p = solve(prob, RadauIIA9(); saveat=0.1)
+            end
+
+            if sol_p.retcode == ReturnCode.Unstable
+                push!(unstable_sols, i)
+            end            #DefaultODEAlgorithm
             #Rosenbrock23
             #
 
@@ -472,6 +481,13 @@ CSV.write("BarnOwl_scrs.csv", df_meta_ppp)
 # we can read it back in for more analysis without having to run the whoel thing again
 df_meta_ppp = CSV.read("BarnOwl_scrs.csv",DataFrame) # read in previously made file
 
+# check on the effect of small sample size dietx
+df_meta_ppp = filter(row -> row.Num_obs > 20, df_meta_ppp)
+howmanystudies = size(df_meta_ppp,1)
+
+# somehow the number of observations came out with an uncertain data type, fix this
+df_meta_ppp.Num_obs = convert.(Int64, df_meta_ppp.Num_obs)
+
 # what is the range of prey richness?
 minimum(df_meta_ppp.numb_prey_spp)
 maximum(df_meta_ppp.numb_prey_spp)
@@ -496,37 +512,45 @@ df_FoRAGE = CSV.read("FoRAGE_db_V5_Dec_20_2024_sources_and_meta.csv",DataFrame) 
     baow_observed_a = select(df_meta_ppp,:a_average) # pull the a's from df_meta
 
     include("LogLogRegress.jl")
+
+    
+f_scr = Figure()
+include("cf_plot_regression2.jl")
+
+
+
 begin
 
 f_scr = Figure()
 
     ax_a = Axis(f_scr[1, 1], xlabel = "Predator body mass (mg)", ylabel = "scr", yscale = log10, xscale = log10)
+    Label(f_scr[1, 1, TopLeft()], "A"; fontsize = 16, font = :bold, padding = (5, 0, 0, 5), halign = :left, valign = :top)
     a1 = scatter!(ax_a,PredMass, FoRAGE_a, color = colorgrad[7], alpha=0.8)
     a2 = scatter!(ax_a, repeat([6e5],length(baow_observed_a.a_average)), baow_observed_a.a_average[:].*1e5, color = colorgrad[3], alpha=0.4)
     axislegend(ax_a, [a1, a2], ["Other", "Owls"], position = :rb)
-    Label(f_scr[1, 1, TopLeft()], "A"; fontsize = 16, font = :bold, padding = (5, 0, 0, 5), halign = :left, valign = :top)
 
     # plot skewness-scr
     ax_avg_a = Axis(f_scr[1, 2], xlabel = "Prey species", ylabel = "log Average scr")
-    scatter!(ax_avg_a, df_meta_ppp.numb_prey_spp, log.(df_meta_ppp.a_average), color = colorgrad[7], alpha=0.8)
     Label(f_scr[1, 2, TopLeft()], "B"; fontsize = 16, font = :bold, padding = (5, 0, 0, 5), halign = :left, valign = :top)
+    scatter!(ax_avg_a, df_meta_ppp.numb_prey_spp, log.(df_meta_ppp.a_average), color = colorgrad[7], alpha=0.8)
 
     # plot prey species richness-scr
     ax_diet_scr = Axis(f_scr[2, 1], xlabel = "log Average scr (a)", ylabel = "log Maximum scr")
+    Label(f_scr[2, 1, TopLeft()], "C"; fontsize = 16, font = :bold, padding = (5, 0, 0, 5), halign = :left, valign = :top)
     scatter!(log.(df_meta_ppp.a_average), log.(df_meta_ppp.a_max), color = colorgrad[7], alpha=0.8)
     fitted_model, df_predict_y, new_x = LogLogRegress(df_meta_ppp,"a_average","a_max")    
     band!(ax_diet_scr,log.(new_x[:,1]),df_predict_y.lower,df_predict_y.upper, color = (:gray, 0.2))
     rod = lines!(ax_diet_scr,log.(new_x[:,1]), df_predict_y.prediction, linewidth = 2, color = :black)
-    Label(f_scr[2, 1, TopLeft()], "C"; fontsize = 16, font = :bold, padding = (5, 0, 0, 5), halign = :left, valign = :top)
 
-    # plot skewness-scr
-    ax_skew_a = Axis(f_scr[2, 2], xlabel = "Prey species", ylabel = "log Maximum scr")
-    scatter!(ax_skew_a, df_meta_ppp.numb_prey_spp, df_meta_ppp.a_max, color = colorgrad[7], alpha=0.8)
-    mdl_max_spp = lm(@formula(a_max ~ numb_prey_spp), df_meta_ppp)
-    new_x = DataFrame(numb_prey_spp = range(0, maximum(df_meta_ppp.numb_prey_spp), length=10))
-    cf_plot_regression(new_x,ax_skew_a,mdl_max_spp)
+    # plot max a-scr
+    ax_skew_a = Axis(f_scr[2, 2], xlabel = "Prey richness", ylabel = "Maximum scr")
     Label(f_scr[2, 2, TopLeft()], "D"; fontsize = 16, font = :bold, padding = (5, 0, 0, 5), halign = :left, valign = :top)
-    
+    scatter!(ax_skew_a, df_meta_ppp.numb_prey_spp, df_meta_ppp.a_max, color = colorgrad[7], alpha=0.8)
+    mdl_max_spp = glm(@formula(a_max ~ numb_prey_spp), df_meta_ppp, Gamma(), LogLink())
+    #, weights=aweights(df_meta_ppp.Num_obs)
+    new_x = DataFrame(numb_prey_spp = range(0, maximum(df_meta_ppp.numb_prey_spp), length=50))
+    cf_plot_regression2(new_x,ax_skew_a,mdl_max_spp,"gamma",1)
+
     f_scr
 end
 
@@ -627,23 +651,28 @@ f_stability = Figure()
     ax_avg_eig_real = Axis(f_stability[1, 1], title = "Real distribution", xlabel = "Prey richness")
         ylims!(ax_avg_eig_real,[-0.8,0.1])
     b3 = scatter!(ax_avg_eig_real, df_meta_ppp.numb_prey_spp, df_meta_ppp.average_eig_ra, color = color_ra, alpha=0.8)
+    #mdl_eig_spp = lm(@formula(average_eig_ra ~ numb_prey_spp), df_meta_ppp, weights=aweights(df_meta_ppp.Num_obs))
     mdl_eig_spp = lm(@formula(average_eig_ra ~ numb_prey_spp), df_meta_ppp)
     new_x = DataFrame(numb_prey_spp = range(minimum(df_meta_ppp.numb_prey_spp), maximum(df_meta_ppp.numb_prey_spp), length=10))
-    cf_plot_regression(new_x,ax_avg_eig_real,mdl_eig_spp)
+    cf_plot_regression2(new_x,ax_avg_eig_real,mdl_eig_spp,1)
+
+    #mdl_eig_spp = rlm(@formula(average_eig_ra ~ numb_prey_spp), df_meta_ppp, MEstimator{HuberLoss}())
+    #coeftable(mdl_eig_spp)
+    #coef(mdl_eig_spp)
 
     # panel 2, shuffled scr's
     ax_avg_eig_sh = Axis(f_stability[1, 2], title = "Shuffled distribution", xlabel = "Prey richness")
         ylims!(ax_avg_eig_sh,[-0.8,0.1])
     b3 = scatter!(ax_avg_eig_sh, df_meta_ppp.numb_prey_spp, df_meta_ppp.average_eig_sh, color = color_sh, alpha=0.8)
     mdl_eig_spp = lm(@formula(average_eig_sh ~ numb_prey_spp), df_meta_ppp)
-    cf_plot_regression(new_x,ax_avg_eig_sh,mdl_eig_spp)
+    cf_plot_regression2(new_x,ax_avg_eig_sh,mdl_eig_spp,1)
 
     # panel 3, averaged scr's
     ax_avg_eig_avg = Axis(f_stability[1, 3], title = "Averaged", xlabel = "Prey richness")
         ylims!(ax_avg_eig_avg,[-0.8,0.1])
     b3 = scatter!(ax_avg_eig_avg, df_meta_ppp.numb_prey_spp, df_meta_ppp.average_eig_aa, color = color_aa, alpha=0.8)
     mdl_eig_spp = lm(@formula(average_eig_aa ~ numb_prey_spp), df_meta_ppp)
-    cf_plot_regression(new_x,ax_avg_eig_avg,mdl_eig_spp)
+    cf_plot_regression2(new_x,ax_avg_eig_avg,mdl_eig_spp,1)
 
 
     # second row, average scr vs stability
@@ -653,21 +682,21 @@ f_stability = Figure()
     scatter!(ax_scr_avg, df_meta_ppp.a_average, df_meta_ppp.average_eig_ra, color = color_ra, alpha=0.8)
     mdl_eig_scr = lm(@formula(average_eig_ra ~ a_average), df_meta_ppp)
     new_x = DataFrame(a_average = range(minimum(df_meta_ppp.a_average), maximum(df_meta_ppp.a_average), length=10))
-    cf_plot_regression(new_x,ax_scr_avg,mdl_eig_scr)
+    cf_plot_regression2(new_x,ax_scr_avg,mdl_eig_scr,1)
 
     # panel 2, shuffled scr's
     ax_scr_avg_sh = Axis(f_stability[2, 2], xlabel = "Average scr")
         ylims!(ax_scr_avg_sh,[-0.8,0.1])
     scatter!(ax_scr_avg_sh, df_meta_ppp.a_average, df_meta_ppp.average_eig_sh, color = color_sh, alpha=0.8)
     mdl_eig_scr = lm(@formula(average_eig_sh ~ a_average), df_meta_ppp)
-    cf_plot_regression(new_x,ax_scr_avg_sh,mdl_eig_scr)
+    cf_plot_regression2(new_x,ax_scr_avg_sh,mdl_eig_scr,1)
 
     # panel 3, averaged scr's
     ax_scr_avg_avg = Axis(f_stability[2, 3], xlabel = "Average scr")
         #ylims!(ax_scr_avg_avg,[-0.8,0.1])
     scatter!(ax_scr_avg_avg, df_meta_ppp.a_average, df_meta_ppp.average_eig_aa, color = color_aa, alpha=0.8)
     mdl_eig_scr = lm(@formula(average_eig_aa ~ a_average), df_meta_ppp)
-    cf_plot_regression(new_x,ax_scr_avg_avg,mdl_eig_scr)
+    cf_plot_regression2(new_x,ax_scr_avg_avg,mdl_eig_scr,1)
 
 
     # third row, max scr vs stability
@@ -677,20 +706,20 @@ f_stability = Figure()
     scatter!(ax_max_eig, df_meta_ppp.a_max, df_meta_ppp.average_eig_ra, color = color_ra, alpha=0.8)
     new_x = DataFrame(a_max = range(minimum(df_meta_ppp.a_max), maximum(df_meta_ppp.a_max), length=10))
     mdl_eig_max = lm(@formula(average_eig_ra ~ a_max), df_meta_ppp)
-    cf_plot_regression(new_x,ax_max_eig,mdl_eig_max)
+    cf_plot_regression2(new_x,ax_max_eig,mdl_eig_max,1)
 
 
     ax_max_eig_sh = Axis(f_stability[3, 2], xlabel = "Max scr")
         ylims!(ax_max_eig_sh,[-0.8,0.1])
     scatter!(ax_max_eig_sh, df_meta_ppp.a_max, df_meta_ppp.average_eig_sh, color = color_sh, alpha=0.8)
     mdl_eig_max = lm(@formula(average_eig_sh ~ a_max), df_meta_ppp)
-    cf_plot_regression(new_x,ax_max_eig_sh,mdl_eig_max)
+    cf_plot_regression2(new_x,ax_max_eig_sh,mdl_eig_max,1)
 
     ax_max_eig_avg = Axis(f_stability[3, 3], xlabel = "Max scr")
         ylims!(ax_max_eig_avg,[-0.8,0.1])
     scatter!(ax_max_eig_avg, df_meta_ppp.a_max, df_meta_ppp.average_eig_aa, color = color_aa, alpha=0.8)
     mdl_eig_max = lm(@formula(average_eig_aa ~ a_max), df_meta_ppp)
-    cf_plot_regression(new_x,ax_max_eig_avg,mdl_eig_max)
+    cf_plot_regression2(new_x,ax_max_eig_avg,mdl_eig_max,1)
 
 f_stability
 
@@ -699,6 +728,7 @@ save("Figure3_stability.png",f_stability)
 
 
 # test for a difference in relationship between real and shuffled
+begin
 df_ra = DataFrame(Avg_eig = df_meta_ppp.average_eig_ra)
 df_ra[!,:NumbPrey] = df_meta_ppp.numb_prey_spp
 df_ra[!,:Max_a] = df_meta_ppp.a_max
@@ -711,6 +741,7 @@ df_sh[!,:Avg_a] = df_meta_ppp.a_average
 df_sh[!,:type] = repeat([2],howmanystudies)
 
 df_test = append!(df_ra, df_sh)
+end
 
 density_model1 = lm(@formula(Avg_eig ~ NumbPrey * type), df_test)
 density_model1 = lm(@formula(Avg_eig ~ Max_a * type), df_test)
@@ -993,6 +1024,7 @@ save("Figure6_latitude.png",f_latitude)
 mdl_diet_lat = lm(@formula(numb_prey_spp ~ abs(Latitude) * northsouth), df_meta_ppp)
 # no indication of a difference between northern and southern hemisphere
 
+mdl_diet_lat = lm(@formula(average_eig_ra ~ abs(Latitude) * numb_prey_spp), df_meta_ppp)
 
 # ====================================================================
 # add up mammal productivity
