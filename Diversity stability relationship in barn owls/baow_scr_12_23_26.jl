@@ -649,6 +649,7 @@ f_stability = Figure()
     # first row, prey species richness vs stability
     # panel 1, real scr's
     ax_avg_eig_real = Axis(f_stability[1, 1], title = "Real distribution", xlabel = "Prey richness")
+        Label(f_stability[1, 1, TopLeft()], "A"; fontsize = 16, font = :bold, padding = (5, 0, 0, 5), halign = :left, valign = :top)
         ylims!(ax_avg_eig_real,[-0.8,0.1])
     b3 = scatter!(ax_avg_eig_real, df_meta_ppp.numb_prey_spp, df_meta_ppp.average_eig_ra, color = color_ra, alpha=0.8)
     #mdl_eig_spp = lm(@formula(average_eig_ra ~ numb_prey_spp), df_meta_ppp, weights=aweights(df_meta_ppp.Num_obs))
@@ -662,6 +663,7 @@ f_stability = Figure()
 
     # panel 2, shuffled scr's
     ax_avg_eig_sh = Axis(f_stability[1, 2], title = "Shuffled distribution", xlabel = "Prey richness")
+        Label(f_stability[1, 2, TopLeft()], "B"; fontsize = 16, font = :bold, padding = (5, 0, 0, 5), halign = :left, valign = :top)
         ylims!(ax_avg_eig_sh,[-0.8,0.1])
     b3 = scatter!(ax_avg_eig_sh, df_meta_ppp.numb_prey_spp, df_meta_ppp.average_eig_sh, color = color_sh, alpha=0.8)
     mdl_eig_spp = lm(@formula(average_eig_sh ~ numb_prey_spp), df_meta_ppp)
@@ -669,6 +671,7 @@ f_stability = Figure()
 
     # panel 3, averaged scr's
     ax_avg_eig_avg = Axis(f_stability[1, 3], title = "Averaged", xlabel = "Prey richness")
+        Label(f_stability[1, 3, TopLeft()], "C"; fontsize = 16, font = :bold, padding = (5, 0, 0, 5), halign = :left, valign = :top)
         ylims!(ax_avg_eig_avg,[-0.8,0.1])
     b3 = scatter!(ax_avg_eig_avg, df_meta_ppp.numb_prey_spp, df_meta_ppp.average_eig_aa, color = color_aa, alpha=0.8)
     mdl_eig_spp = lm(@formula(average_eig_aa ~ numb_prey_spp), df_meta_ppp)
@@ -678,6 +681,7 @@ f_stability = Figure()
     # second row, average scr vs stability
     # panel 1, real scr's
     ax_scr_avg = Axis(f_stability[2, 1], xlabel = "Average scr", ylabel = "Average eigenvalue")
+        Label(f_stability[2, 1, TopLeft()], "D"; fontsize = 16, font = :bold, padding = (5, 0, 0, 5), halign = :left, valign = :top)
         ylims!(ax_scr_avg,[-0.8,0.1])
     scatter!(ax_scr_avg, df_meta_ppp.a_average, df_meta_ppp.average_eig_ra, color = color_ra, alpha=0.8)
     mdl_eig_scr = lm(@formula(average_eig_ra ~ a_average), df_meta_ppp)
@@ -686,6 +690,7 @@ f_stability = Figure()
 
     # panel 2, shuffled scr's
     ax_scr_avg_sh = Axis(f_stability[2, 2], xlabel = "Average scr")
+        Label(f_stability[2, 2, TopLeft()], "E"; fontsize = 16, font = :bold, padding = (5, 0, 0, 5), halign = :left, valign = :top)
         ylims!(ax_scr_avg_sh,[-0.8,0.1])
     scatter!(ax_scr_avg_sh, df_meta_ppp.a_average, df_meta_ppp.average_eig_sh, color = color_sh, alpha=0.8)
     mdl_eig_scr = lm(@formula(average_eig_sh ~ a_average), df_meta_ppp)
@@ -693,6 +698,7 @@ f_stability = Figure()
 
     # panel 3, averaged scr's
     ax_scr_avg_avg = Axis(f_stability[2, 3], xlabel = "Average scr")
+        Label(f_stability[2, 3, TopLeft()], "F"; fontsize = 16, font = :bold, padding = (5, 0, 0, 5), halign = :left, valign = :top)
         #ylims!(ax_scr_avg_avg,[-0.8,0.1])
     scatter!(ax_scr_avg_avg, df_meta_ppp.a_average, df_meta_ppp.average_eig_aa, color = color_aa, alpha=0.8)
     mdl_eig_scr = lm(@formula(average_eig_aa ~ a_average), df_meta_ppp)
@@ -702,6 +708,7 @@ f_stability = Figure()
     # third row, max scr vs stability
     # panel 1, real scr's
     ax_max_eig = Axis(f_stability[3, 1], xlabel = "Max scr")
+        Label(f_stability[3, 1, TopLeft()], "G"; fontsize = 16, font = :bold, padding = (5, 0, 0, 5), halign = :left, valign = :top)
         ylims!(ax_max_eig,[-0.8,0.1])
     scatter!(ax_max_eig, df_meta_ppp.a_max, df_meta_ppp.average_eig_ra, color = color_ra, alpha=0.8)
     new_x = DataFrame(a_max = range(minimum(df_meta_ppp.a_max), maximum(df_meta_ppp.a_max), length=10))
@@ -710,12 +717,14 @@ f_stability = Figure()
 
 
     ax_max_eig_sh = Axis(f_stability[3, 2], xlabel = "Max scr")
+        Label(f_stability[3, 2, TopLeft()], "H"; fontsize = 16, font = :bold, padding = (5, 0, 0, 5), halign = :left, valign = :top)
         ylims!(ax_max_eig_sh,[-0.8,0.1])
     scatter!(ax_max_eig_sh, df_meta_ppp.a_max, df_meta_ppp.average_eig_sh, color = color_sh, alpha=0.8)
     mdl_eig_max = lm(@formula(average_eig_sh ~ a_max), df_meta_ppp)
     cf_plot_regression2(new_x,ax_max_eig_sh,mdl_eig_max,1)
 
     ax_max_eig_avg = Axis(f_stability[3, 3], xlabel = "Max scr")
+        Label(f_stability[3, 3, TopLeft()], "I"; fontsize = 16, font = :bold, padding = (5, 0, 0, 5), halign = :left, valign = :top)
         ylims!(ax_max_eig_avg,[-0.8,0.1])
     scatter!(ax_max_eig_avg, df_meta_ppp.a_max, df_meta_ppp.average_eig_aa, color = color_aa, alpha=0.8)
     mdl_eig_max = lm(@formula(average_eig_aa ~ a_max), df_meta_ppp)
@@ -956,7 +965,7 @@ begin
     mass_max = zeros(Float64, howmanystudies)
     a_max = zeros(Float64, howmanystudies)
 
-    for i = 1:355
+    for i = 1:howmanystudies
         println(i)
         df_diet = diet_datasets[i]
         a_max[i] = findmax(df_diet.prey_a)[1]
@@ -972,6 +981,10 @@ begin
         #ax_hist2 = Axis(f_mass[1, 2], xlabel = "log10 Body mass of prey (g)", ylabel = "Frequency")
         hist!(ax_hist1, log10.(mass_max), offset = -1.5, normalization = :pdf, color = colorgrad[3], strokewidth = 1, strokecolor = :white)
 
+        text!(ax_hist1, 1.8, 0.7, text = "All mammal prey")
+        text!(ax_hist1, 1.2, -0.6, text = "Highest IS prey")
+
+f_mass
 end
 
 save("Figure5_mass.png",f_mass)
