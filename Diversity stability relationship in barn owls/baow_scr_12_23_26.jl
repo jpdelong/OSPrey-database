@@ -270,7 +270,8 @@ begin
 
     include("BAOW_model.jl")
 
-    mean_or_prey_specific_a = 2 # mean is 1, prey-specific is 2, randomly shuffled a's is 3
+
+    mean_or_prey_specific_a = 4 # mean is 1, prey-specific is 2, randomly shuffled a's is 3, just replacing max a is 4
 
     struct to_pass
         owl_mass::Float64
@@ -286,7 +287,7 @@ begin
 
 end
 # in this loop, run through all the different diets
-for i = 1:355 #howmanystudies 
+for i = 1:355 #howmanystudies
     println(i)
 
     df_diet = diet_datasets[i]
@@ -444,16 +445,21 @@ end
         df_meta_ppp[!, :maximum_eig_aa] = maximum_eig
         df_meta_ppp[!, :baow_eq_density_aa] = baow_eq_density
         df_meta_ppp[!, :baow_eig_aa] = baow_eig
-    elseif mean_or_prey_specific_a ==2
+    elseif mean_or_prey_specific_a == 2
         df_meta_ppp[!, :average_eig_ra] = average_eig
         df_meta_ppp[!, :maximum_eig_ra] = maximum_eig
         df_meta_ppp[!, :baow_eq_density_ra] = baow_eq_density
         df_meta_ppp[!, :baow_eig_ra] = baow_eig
-    elseif mean_or_prey_specific_a ==3
+    elseif mean_or_prey_specific_a == 3
         df_meta_ppp[!, :average_eig_sh] = average_eig
         df_meta_ppp[!, :maximum_eig_sh] = maximum_eig
         df_meta_ppp[!, :baow_eq_density_sh] = baow_eq_density
         df_meta_ppp[!, :baow_eig_sh] = baow_eig
+    elseif mean_or_prey_specific_a == 4
+        df_meta_ppp[!, :average_eig_max] = average_eig
+        df_meta_ppp[!, :maximum_eig_max] = maximum_eig
+        df_meta_ppp[!, :baow_eq_density_max] = baow_eq_density
+        df_meta_ppp[!, :baow_eig_max] = baow_eig
     end
 
 # add some other things to the data set
@@ -669,14 +675,21 @@ f_stability = Figure()
     mdl_eig_spp = lm(@formula(average_eig_sh ~ numb_prey_spp), df_meta_ppp)
     cf_plot_regression2(new_x,ax_avg_eig_sh,mdl_eig_spp,1)
 
+    #= panel 3, averaged scr's
+    ax_avg_eig_avg = Axis(f_stability[1, 3], title = "Max averaged", xlabel = "Prey richness")
+        Label(f_stability[1, 3, TopLeft()], "C"; fontsize = 16, font = :bold, padding = (5, 0, 0, 5), halign = :left, valign = :top)
+        ylims!(ax_avg_eig_avg,[-0.8,0.1])
+    b3 = scatter!(ax_avg_eig_avg, df_meta_ppp.numb_prey_spp, df_meta_ppp.average_eig_max, color = color_aa, alpha=0.8)
+    mdl_eig_spp = lm(@formula(average_eig_max ~ numb_prey_spp), df_meta_ppp)
+    cf_plot_regression2(new_x,ax_avg_eig_avg,mdl_eig_spp,1)=#
+
     # panel 3, averaged scr's
     ax_avg_eig_avg = Axis(f_stability[1, 3], title = "Averaged", xlabel = "Prey richness")
-        Label(f_stability[1, 3, TopLeft()], "C"; fontsize = 16, font = :bold, padding = (5, 0, 0, 5), halign = :left, valign = :top)
+        Label(f_stability[1,3, TopLeft()], "D"; fontsize = 16, font = :bold, padding = (5, 0, 0, 5), halign = :left, valign = :top)
         ylims!(ax_avg_eig_avg,[-0.8,0.1])
     b3 = scatter!(ax_avg_eig_avg, df_meta_ppp.numb_prey_spp, df_meta_ppp.average_eig_aa, color = color_aa, alpha=0.8)
     mdl_eig_spp = lm(@formula(average_eig_aa ~ numb_prey_spp), df_meta_ppp)
     cf_plot_regression2(new_x,ax_avg_eig_avg,mdl_eig_spp,1)
-
 
     # second row, average scr vs stability
     # panel 1, real scr's
